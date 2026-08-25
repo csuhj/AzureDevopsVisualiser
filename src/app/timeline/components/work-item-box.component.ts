@@ -1,0 +1,87 @@
+import { Component, computed, input } from '@angular/core';
+import { dimensionsFor } from '../layout-constants';
+
+@Component({
+  selector: 'app-work-item-box',
+  standalone: true,
+  template: `
+    @if (!compact()) {
+      <div class="title">{{ title() }}</div>
+      <div class="meta">#{{ workItemId() }} · {{ assignedTo() }}</div>
+      <div class="duration">({{ durationLabel() }})</div>
+    }
+  `,
+  styles: [
+    `
+      :host {
+        position: absolute;
+        display: block;
+        box-sizing: border-box;
+        padding: 4px 6px;
+        border-radius: 4px;
+        background: var(--box-bg, #2f3b52);
+        color: var(--box-fg, #e8ecf3);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        font-size: 11px;
+        line-height: 1.3;
+        overflow: hidden;
+        transition: transform 350ms cubic-bezier(0.4, 0, 0.2, 1);
+        will-change: transform;
+      }
+      :host.compact {
+        padding: 0;
+        border-radius: 2px;
+      }
+      :host.no-transition {
+        transition: none;
+      }
+      :host.just-changed {
+        box-shadow: 0 0 0 2px #6fb1ff;
+      }
+      :host.compact.just-changed {
+        box-shadow: 0 0 0 1px #6fb1ff;
+      }
+      .title {
+        font-weight: 600;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+      }
+      .meta {
+        opacity: 0.75;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+      }
+      .duration {
+        opacity: 0.6;
+        font-size: 10px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+      }
+    `,
+  ],
+  host: {
+    '[style.transform]': 'transform()',
+    '[style.width.px]': 'dims().boxWidth',
+    '[style.height.px]': 'dims().boxHeight',
+    '[class.just-changed]': 'justChanged()',
+    '[class.no-transition]': 'suppressTransition()',
+    '[class.compact]': 'compact()',
+  },
+})
+export class WorkItemBoxComponent {
+  readonly x = input.required<number>();
+  readonly y = input.required<number>();
+  readonly workItemId = input.required<number>();
+  readonly title = input('');
+  readonly assignedTo = input('');
+  readonly durationLabel = input('');
+  readonly justChanged = input(false);
+  readonly suppressTransition = input(false);
+  readonly compact = input(false);
+
+  readonly dims = computed(() => dimensionsFor(this.compact()));
+  readonly transform = computed(() => `translate3d(${this.x()}px, ${this.y()}px, 0)`);
+}

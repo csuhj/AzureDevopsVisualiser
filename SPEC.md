@@ -1,0 +1,75 @@
+# Azure DevOps Work Item Swimlane Visualiser — Specification
+
+## Purpose
+
+A single-page Angular app that visually replays how work items moved through Azure DevOps workflow states over a given export's timeline (originally built around Sprint 180 and Sprint 181, but not tied to that pair), to help the team spot process blockages (states where work piles up or stalls).
+
+## Data source (v1)
+
+- No data is bundled with the app. The user drags and drops a work item history CSV export onto the UI (or clicks the drop zone to browse for one); it's parsed client-side, entirely in the browser — the file never leaves the machine and no CSV is committed to the repo.
+- This makes the app usable against any export matching the expected column headers (see `src/app/core/data/models/work-item-revision.model.ts`), not just one specific sprint pair.
+- Future extension (not in v1, architecture must allow it): swap this for a live Azure CLI/DevOps REST data source behind the same data-loading interface (`WorkItemDataSource`).
+
+## Timeline scope
+
+- The visualised timeline window is the full span of the loaded file: from its earliest to its latest revision timestamp, across every iteration/sprint value present. There is no hardcoded sprint scoping — a differently-scoped export (different sprint numbers, more or fewer sprints) works without code changes.
+- The sprint/iteration filter's chip list (see below) is likewise derived from the distinct iteration-path values found in the loaded file, not a fixed pair of names.
+
+## Swimlanes
+
+- One lane per distinct `Work Item Revision State` value. Lanes are NOT hand-mapped/grouped — they reflect the raw ADO states.
+- Known states today (11), in workflow order: `New → Active → Blocked → Design review → Code review → Resolved → Fixed → Testing in progress → Partner Preview → Closed → Obsolete`. (`Blocked` is a side-branch off `Active`, not a strict pipeline stage — positioned accordingly.)
+- Lane order is data-driven (not hardcoded as a closed enum): unrecognized future state values are appended at the end rather than crashing or being dropped.
+- Each lane header shows the current count of visible cards in that lane, e.g. `Active (12 cards)` — this reflects whatever assignee/sprint filters are currently active, so it's always "how many cards are actually shown right now," not a raw total.
+
+## Work item boxes
+
+- Each visible work item (in normal mode) is a box/card showing: ID, title (truncated), current assignee, and how long it's been sitting in its current lane, formatted as `HH:MM`, or `D days HH:MM` once the stay reaches 24 hours or more (e.g. `(14 days 03:30)`) — seconds aren't shown.
+- Boxes within a lane are ordered **oldest-first by time since entering that lane** (i.e. descending age), not by work item ID. This is stable in the sense that matters: for any two items that both remain in the same lane, their relative order never changes purely from time passing — order only shifts when an item's own state actually changes (exactly when it should move) or when compaction closes a gap after another item leaves.
+- Clicking/hovering a box for full detail (revision history, reasons) is **not** in v1 scope — a natural future extension.
+
+## Compact mode
+
+- A "Compact mode" toggle in the timeline controls, off by default.
+- **Off**: the app behaves as described above (full-size cards with title/ID/assignee/duration, wide lanes).
+- **On**: every lane renders much narrower and every card shrinks to a small, detail-free square (no text at all) — sized so all lanes fit on screen at once on a typical window, at the cost of per-card detail. This is a density/count view: watch how many cards are in each lane and how that count flows over time, with the same playback/animation behaviour as normal mode (including the count shown in each lane header).
+
+## Timeline controls
+
+- **Play / Pause** button.
+- **Scrubber/slider** spanning the loaded file's timeline window; draggable to jump to any point instantly.
+- **Two playback modes**, user-switchable via a toggle, sharing the same scrubber and play/pause:
+  - **Event-stepped**: play advances strictly through the ordered sequence of actual **state-change (lane transition) events** — same-state revisions (reassignment, title/reason edits with no lane movement) are skipped by default, since they're ~76% of all revisions and wouldn't visibly move anything. The delay between steps (ms) is user-adjustable.
+  - **Real-time scaled**: play advances using real elapsed calendar time mapped through a configurable compression ratio (sim-seconds per real day, user-adjustable), so pacing reflects true gaps between updates (including quiet nights/weekends), capped so no single idle gap stalls playback indefinitely.
+- Switching modes mid-playback preserves the current position.
+- **Compact mode** toggle (see above) lives alongside these controls.
+
+## Assignee filter
+
+- A set of toggleable chips for each assignee (including an explicit "Unassigned" option for the CSV's `Unclassified` value).
+- Filtering is **dynamic / time-aware**: a work item is shown or hidden based on **who it's assigned to at the current timeline position**, not a fixed whole-timeline assignee. This means a box can appear or disappear mid-playback if a reassignment event moves it in or out of the selected filter — this is intentional, reflecting true historical ownership at each point in time.
+- Filtering never changes the scrubber's date range — it only hides/shows boxes (and updates the lane card counts).
+
+## Sprint / iteration filter
+
+- A set of toggleable chips, one per distinct iteration-path value (last path segment) found in the loaded file, alongside the assignee filter.
+- Same dynamic/time-aware semantics as the assignee filter: a work item is shown or hidden based on **which sprint/iteration it's tagged to at the current timeline position**. An item that moves between iterations partway through the window will appear or disappear from a single-sprint filter exactly as it crosses that boundary.
+- Filtering never changes the scrubber's date range — it only hides/shows boxes (and updates the lane card counts).
+
+## Layout
+
+- The timeline controls and both filters are pinned in a fixed header area at the top of the page.
+- The swimlane board scrolls independently beneath that header (horizontally to pan across lanes, vertically if a lane has more cards than fit on screen) — panning the board never scrolls the controls out of view.
+
+## Non-goals for v1
+
+- No login/auth, no multi-user/collaboration features.
+- No editing of work item data (read-only visualisation).
+- No box click-through detail panel, no free-text search (candidates for a later iteration).
+- No live Azure DevOps connection (drag-and-dropped CSV export only).
+
+## Future extensions
+
+- Live Azure CLI / DevOps REST API data source (architecture supports it via the `WorkItemDataSource` interface swap; see `src/app/core/data/work-item-data-source.ts`).
+- Box click-through detail panel and free-text search/filter by title/ID.
+- Grouped/simplified lane view (currently raw 11 states only).
