@@ -1,0 +1,122 @@
+import { AzureDevOpsReader } from './azure-devops-client';
+import {
+  ClassificationNode,
+  SprintIteration,
+  WorkItemFieldChange,
+  WorkItemUpdate,
+} from './azure-devops.model';
+import { fetchSprintRevisions } from './fetch-sprint-revisions';
+
+const SPRINT: SprintIteration = {
+  path: 'Proj\\Sprint 1',
+  label: 'Sprint 1',
+  name: 'Sprint 1',
+  start: new Date(2026, 6, 6),
+  finish: new Date(2026, 6, 10),
+};
+const NOW = new Date(2026, 7, 1);
+const at = (day: number, hour = 9) => new Date(2026, 6, day, hour).toISOString();
+
+function update(id: number, changedDate: string, fields: Record<string, unknown>): WorkItemUpdate {
+  const deltas: Record<string, WorkItemFieldChange> = {
+    'System.ChangedDate': { newValue: changedDate },
+  };
+  for (const [ref, value] of Object.entries(fields)) {
+    deltas[ref] = { newValue: value };
+  }
+  return { id, rev: id, fields: deltas };
+}
+
+/** Fake reader: canned WIQL results keyed by whether the query has an ASOF clause, and canned histories. */
+class FakeReader implements AzureDevOpsReader {
+  readonly queries: string[] = [];
+  readonly fetchedIds: number[] = [];
+
+  constructor(
+    private readonly idsForQuery: (wiql: string) => number[],
+    private readonly histories: Record<number, WorkItemUpdate[] | null>,
+  ) {}
+
+  getIterationTree(): Promise<ClassificationNode> {
+    return Promise.reject(new Error('not used'));
+  }
+
+  async queryWorkItemIds(wiql: string): Promise<number[]> {
+    this.queries.push(wiql);
+    return this.idsForQuery(wiql);
+  }
+
+  async getWorkItemUpdates(id: number): Promise<WorkItemUpdate[] | null> {
+    this.fetchedIds.push(id);
+    return this.histories[id] ?? null;
+  }
+}
+
+describe('fetchSprintRevisions', () => {
+  it('collects items seen at any sampled instant, clips them to the sprint, and drops the rest', async () => {
+    const reader = new FakeReader(
+      // Item 1 is in the sprint from the start; item 2 joins later; 3 was deleted; 4 only appears on the last day.
+      (wiql) =>
+        wiql.includes(`ASOF '${new Date(2026, 6, 6).toISOString()}'`) ? [1, 3] : [1, 2, 4],
+      {
+        1: [
+          update(1, new Date(2025, 0, 10).toISOString(), {
+            'System.State': 'New',
+            'System.Title': 'Old story',
+            'System.IterationPath': 'Proj\\Sprint 1',
+          }),
+          update(2, at(7), { 'System.State': 'Active' }),
+          update(3, at(20), { 'System.State': 'Closed' }), // after the sprint: dropped
+        ],
+        2: [
+          update(1, at(8), {
+            'System.State': 'New',
+            'System.Title': 'Mid-sprint bug',
+            'System.IterationPath': 'Proj\\Sprint 1',
+          }),
+        ],
+        3: null,
+        // Moved into Sprint 1 only after the sprint ended, so never in it during the window.
+        4: [
+          update(1, at(1), {
+            'System.State': 'New',
+            'System.Title': 'Late',
+            'System.IterationPath': 'Proj',
+          }),
+          update(2, at(25), { 'System.IterationPath': 'Proj\\Sprint 1' }),
+        ],
+      },
+    );
+    const progress: string[] = [];
+
+    const revisions = await fetchSprintRevisions(
+      reader,
+      { sprints: [SPRINT], typeScope: 'storiesAndBugs', now: NOW },
+      (message) => progress.push(message),
+    );
+
+    expect(reader.queries.every((q) => q.includes("UNDER 'Proj\\Sprint 1'"))).toBeTrue();
+    expect(reader.fetchedIds.sort()).toEqual([1, 2, 3, 4]);
+    expect(revisions.map((r) => [r.workItemId, r.state, r.timestamp, r.sourceRowIndex])).toEqual([
+      [1, 'New', SPRINT.start, 0], // carried in at the sprint start, not 2025
+      [1, 'Active', new Date(at(7)), 1],
+      [2, 'New', new Date(at(8)), 2],
+    ]);
+    expect(progress[progress.length - 1]).toBe('Fetching history: 4 / 4 work items');
+  });
+
+  it('explains when no work items match', async () => {
+    const reader = new FakeReader(() => [], {});
+    await expectAsync(
+      fetchSprintRevisions(reader, { sprints: [SPRINT], typeScope: 'storiesAndBugs', now: NOW }),
+    ).toBeRejectedWithError(/No stories or bugs/);
+  });
+
+  it('passes on API errors', async () => {
+    const reader = new FakeReader(() => [1], {});
+    spyOn(reader, 'getWorkItemUpdates').and.rejectWith(new Error('throttled'));
+    await expectAsync(
+      fetchSprintRevisions(reader, { sprints: [SPRINT], typeScope: 'all', now: NOW }),
+    ).toBeRejectedWithError('throttled');
+  });
+});

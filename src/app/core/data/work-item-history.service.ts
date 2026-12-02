@@ -1,9 +1,9 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 import { LaneDefinition } from './models/lane-definition.model';
 import { StateChangeEvent } from './models/state-change-event.model';
 import { WorkItem } from './models/work-item.model';
 import { WorkItemRevision } from './models/work-item-revision.model';
-import { WORK_ITEM_DATA_SOURCE, WorkItemDataSource } from './work-item-data-source';
+import { WorkItemDataSource } from './work-item-data-source';
 import { aggregateWorkItems } from './work-item-aggregation.util';
 
 /** Signal-based facade: the only thing feature components talk to for work item data. */
@@ -14,6 +14,8 @@ export class WorkItemHistoryService {
   readonly isLoaded = signal(false);
   readonly isLoading = signal(false);
   readonly loadError = signal<string | null>(null);
+  /** The source of the current/most recent load, so each entry UI only shows its own progress and errors. */
+  readonly activeSource = signal<WorkItemDataSource | null>(null);
 
   private readonly aggregation = computed(() => aggregateWorkItems(this.rawRevisions()));
 
@@ -25,13 +27,12 @@ export class WorkItemHistoryService {
   readonly assignees = computed<string[]>(() => this.aggregation().assignees);
   readonly sprints = computed<string[]>(() => this.aggregation().sprints);
 
-  private readonly dataSource: WorkItemDataSource = inject(WORK_ITEM_DATA_SOURCE);
-
-  async load(): Promise<void> {
+  async load(source: WorkItemDataSource): Promise<void> {
+    this.activeSource.set(source);
     this.isLoading.set(true);
     this.loadError.set(null);
     try {
-      const revisions = await this.dataSource.loadRevisions();
+      const revisions = await source.loadRevisions();
       this.rawRevisions.set(revisions);
       this.isLoaded.set(true);
     } catch (error) {
@@ -41,7 +42,7 @@ export class WorkItemHistoryService {
     }
   }
 
-  /** Discards the loaded data and returns to the pre-load state, so a different file can be dropped. */
+  /** Discards the loaded data and returns to the pre-load state, so different data can be loaded. */
   reset(): void {
     this.rawRevisions.set([]);
     this.isLoaded.set(false);

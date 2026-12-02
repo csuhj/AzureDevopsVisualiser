@@ -4,15 +4,29 @@
 
 A single-page Angular app that visually replays how work items moved through Azure DevOps workflow states over a given export's timeline (originally built around Sprint 180 and Sprint 181, but not tied to that pair), to help the team spot process blockages (states where work piles up or stalls).
 
-## Data source (v1)
+## Data sources
 
-- No data is bundled with the app. The user drags and drops a work item history CSV export onto the UI (or clicks the drop zone to browse for one); it's parsed client-side, entirely in the browser — the file never leaves the machine and no CSV is committed to the repo.
+No data is bundled with the app. When nothing is loaded, the page offers two ways in, side by side. Both produce the same `WorkItemRevision[]` behind the `WorkItemDataSource` interface, so nothing downstream knows which was used.
+
+### CSV export
+
+- The user drags and drops a work item history CSV export onto the UI (or clicks the drop zone to browse for one); it's parsed client-side, entirely in the browser — the file never leaves the machine and no CSV is committed to the repo.
 - This makes the app usable against any export matching the expected column headers (see `src/app/core/data/models/work-item-revision.model.ts`), not just one specific sprint pair.
-- Future extension (not in v1, architecture must allow it): swap this for a live Azure CLI/DevOps REST data source behind the same data-loading interface (`WorkItemDataSource`).
+
+### Live Azure DevOps connection
+
+- The user enters an organisation (name or URL), a project and a personal access token (PAT) with the **Work Items (Read)** scope, then picks one or more sprints from the project's iteration tree (dated iterations that have started, newest first, current one marked) and whether to include only stories and bugs (the default: requirement and bug categories) or all work item types.
+- Everything runs in the browser: Azure DevOps Services supports CORS for PAT-authenticated requests, so there is no server of our own. Requests go only to the organisation URL, with `credentials: 'omit'` (no cookies).
+- The PAT is kept in `sessionStorage` (dropped when the tab closes). Organisation, project, type choice and selected sprints are remembered in `localStorage`. If all three connection fields are present on load, the sprint list is fetched straight away.
+- Which items: WIQL can only match an item's iteration path at a single moment (there's no "was ever" for iteration paths), so the app runs one `ASOF` query per day of each selected sprint plus each sprint's last moment (or "now" for a running sprint), capped at about 60 queries, and takes the union. Items added and removed again within the same day can be missed.
+- History: each item's `/updates` history is fetched (6 in flight, paged at 200) and replayed into one revision per change to state, reason, title, iteration path or assigned to. Request count scales with the sprints' size, not the project's.
+- Window: revisions are clipped to the selected sprints' span (first sprint's start → last sprint's end, or now). An item's last revision before the window opens is carried in at the window start, so it appears in its lane from the first frame without stretching the timeline back to its creation; as a consequence its time-in-lane counts from the window start. Items never in a selected sprint during the window are dropped.
+- After loading, the iteration filter is pre-set to the selected sprints, so the board shows each item only while it's in one of them (the sprint board view). Clearing the filter shows everything fetched.
+- Throttling (429/503) is retried with exponential backoff; a rejected PAT (401, or 203 with a sign-in page), access denied, not found and unreachable organisation each get a specific message.
 
 ## Timeline scope
 
-- The visualised timeline window is the full span of the loaded file: from its earliest to its latest revision timestamp, across every iteration/sprint value present. There is no hardcoded sprint scoping — a differently-scoped export (different sprint numbers, more or fewer sprints) works without code changes.
+- The visualised timeline window is the full span of the loaded data: from its earliest to its latest revision timestamp, across every iteration/sprint value present. There is no hardcoded sprint scoping — a differently-scoped export (different sprint numbers, more or fewer sprints) works without code changes.
 - The sprint/iteration filter's chip list (see below) is likewise derived from the distinct iteration-path values found in the loaded file, not a fixed pair of names.
 
 ## Swimlanes
@@ -66,10 +80,8 @@ A single-page Angular app that visually replays how work items moved through Azu
 - No login/auth, no multi-user/collaboration features.
 - No editing of work item data (read-only visualisation).
 - No box click-through detail panel, no free-text search (candidates for a later iteration).
-- No live Azure DevOps connection (drag-and-dropped CSV export only).
 
 ## Future extensions
 
-- Live Azure CLI / DevOps REST API data source (architecture supports it via the `WorkItemDataSource` interface swap; see `src/app/core/data/work-item-data-source.ts`).
 - Box click-through detail panel and free-text search/filter by title/ID.
 - Grouped/simplified lane view (currently raw 11 states only).

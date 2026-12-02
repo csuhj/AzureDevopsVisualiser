@@ -1,11 +1,12 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { DroppedFileWorkItemDataSource } from './dropped-file-work-item-data-source';
 import { WorkItemHistoryService } from './work-item-history.service';
 
 /**
- * Entry point for v1's file-based data source: the user drags a work item
+ * Entry point for the file-based data source: the user drags a work item
  * history CSV export onto this zone (or clicks to browse for one) instead of
- * the app bundling one. Shown whenever no data is loaded yet.
+ * the app bundling one. Shown, alongside the Azure DevOps connection form,
+ * whenever no data is loaded yet.
  */
 @Component({
   selector: 'app-file-drop-zone',
@@ -18,6 +19,10 @@ import { WorkItemHistoryService } from './work-item-history.service';
       (dragleave)="onDragLeave($event)"
       (drop)="onDrop($event)"
       (click)="fileInputEl.click()"
+      (keydown.enter)="fileInputEl.click()"
+      (keydown.space)="$event.preventDefault(); fileInputEl.click()"
+      role="button"
+      tabindex="0"
     >
       <input
         #fileInputEl
@@ -26,13 +31,13 @@ import { WorkItemHistoryService } from './work-item-history.service';
         hidden
         (change)="onFileInputChange($event)"
       />
-      @if (history.isLoading()) {
+      @if (isActiveSource() && history.isLoading()) {
         <p class="hint">Parsing file…</p>
       } @else {
         <p class="hint">Drag & drop an Azure DevOps work item history CSV export here</p>
         <p class="subhint">or click to browse for a file</p>
       }
-      @if (history.loadError()) {
+      @if (isActiveSource() && history.loadError()) {
         <p class="error">{{ history.loadError() }}</p>
       }
     </div>
@@ -41,20 +46,18 @@ import { WorkItemHistoryService } from './work-item-history.service';
     `
       :host {
         display: flex;
-        flex: 1 1 auto;
-        align-items: center;
-        justify-content: center;
-        padding: 32px;
       }
       .drop-zone {
         width: 100%;
-        max-width: 640px;
+        box-sizing: border-box;
         border: 2px dashed rgba(255, 255, 255, 0.3);
         border-radius: 12px;
         padding: 48px 24px;
         text-align: center;
         cursor: pointer;
-        transition: border-color 0.15s, background-color 0.15s;
+        transition:
+          border-color 0.15s,
+          background-color 0.15s;
       }
       .drop-zone.dragging {
         border-color: #6fa8ff;
@@ -80,6 +83,7 @@ export class FileDropZoneComponent {
   private readonly dataSource = inject(DroppedFileWorkItemDataSource);
   readonly history = inject(WorkItemHistoryService);
   readonly isDragging = signal(false);
+  readonly isActiveSource = computed(() => this.history.activeSource() === this.dataSource);
 
   onDragOver(event: DragEvent): void {
     event.preventDefault();
@@ -112,6 +116,6 @@ export class FileDropZoneComponent {
   private async loadFile(file: File): Promise<void> {
     const text = await file.text();
     this.dataSource.provideFileText(text);
-    await this.history.load();
+    await this.history.load(this.dataSource);
   }
 }

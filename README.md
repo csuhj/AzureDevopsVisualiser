@@ -4,7 +4,12 @@ This project was generated using [Angular CLI](https://github.com/angular/angula
 
 ## Loading data
 
-No data is bundled with the app. On launch, drag and drop an Azure DevOps work item revision history CSV export onto the page (or click the drop zone to browse for one) — it's parsed entirely client-side and never leaves the browser. See `SPEC.md` for the expected export format and behaviour.
+No data is bundled with the app. On launch you can either:
+
+- **Connect to Azure DevOps**: enter your organisation (e.g. `my-org` or `https://dev.azure.com/my-org`), project and a [personal access token](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate) with only the **Work Items (Read)** scope, click **Load sprints**, tick the sprints you want and click **Visualise selected sprints**. The browser calls the Azure DevOps REST API directly; there's no server component. The PAT is held in this tab's session storage only and is sent only to Azure DevOps.
+- **Drop a CSV export**: drag and drop an Azure DevOps work item revision history CSV export onto the page (or click the drop zone to browse for one). It's parsed entirely client-side and never leaves the browser.
+
+See `SPEC.md` for the expected export format and how the live connection chooses work items and revisions.
 
 ## Development server
 

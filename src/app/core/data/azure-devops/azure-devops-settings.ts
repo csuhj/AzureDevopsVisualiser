@@ -1,0 +1,69 @@
+import { WorkItemTypeScope } from './azure-devops.model';
+
+/** Non-secret connection settings, remembered across visits in localStorage. */
+export interface SavedConnectionSettings {
+  organization: string;
+  project: string;
+  typeScope: WorkItemTypeScope;
+  selectedSprintPaths: string[];
+}
+
+const SETTINGS_KEY = 'adoVisualiser.connection';
+/** The PAT lives in sessionStorage only: it's dropped when the tab closes. */
+const PAT_KEY = 'adoVisualiser.pat';
+
+const DEFAULT_SETTINGS: SavedConnectionSettings = {
+  organization: '',
+  project: '',
+  typeScope: 'storiesAndBugs',
+  selectedSprintPaths: [],
+};
+
+export function loadConnectionSettings(): SavedConnectionSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    const saved = raw ? (JSON.parse(raw) as Partial<SavedConnectionSettings>) : {};
+    return {
+      organization: typeof saved.organization === 'string' ? saved.organization : '',
+      project: typeof saved.project === 'string' ? saved.project : '',
+      typeScope: saved.typeScope === 'all' ? 'all' : 'storiesAndBugs',
+      selectedSprintPaths: Array.isArray(saved.selectedSprintPaths)
+        ? saved.selectedSprintPaths.filter((p): p is string => typeof p === 'string')
+        : [],
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveConnectionSettings(settings: SavedConnectionSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage unavailable (e.g. blocked by browser policy): settings just won't persist.
+  }
+}
+
+export function loadPat(): string {
+  try {
+    return sessionStorage.getItem(PAT_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function savePat(pat: string): void {
+  try {
+    sessionStorage.setItem(PAT_KEY, pat);
+  } catch {
+    // As above.
+  }
+}
+
+export function clearPat(): void {
+  try {
+    sessionStorage.removeItem(PAT_KEY);
+  } catch {
+    // As above.
+  }
+}

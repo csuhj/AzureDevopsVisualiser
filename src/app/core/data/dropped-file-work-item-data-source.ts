@@ -8,7 +8,7 @@ import { WorkItemDataSource } from './work-item-data-source';
  * browses to) onto the UI rather than a bundled asset, so the app carries no
  * commercially sensitive data of its own and can load any export matching
  * the expected column headers. `provideFileText` is called by the drop-zone
- * UI before `WorkItemHistoryService.load()` triggers `loadRevisions()`.
+ * UI before it passes this source to `WorkItemHistoryService.load()`.
  */
 @Injectable({ providedIn: 'root' })
 export class DroppedFileWorkItemDataSource implements WorkItemDataSource {
