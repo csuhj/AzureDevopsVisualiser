@@ -10,12 +10,12 @@ describe('parseWorkItemRevisionsCsv', () => {
     const csv =
       VALID_HEADER +
       '\n' +
-      '"32622","18-08-2026 12:15:07","Team\\Sprint 2","Move thing onto NgRx store","New","New","Alice Smith"';
+      '"101","14-03-2026 10:20:30","Team\\Sprint 2","Add an export button","New","New","Alice Smith"';
 
     const revisions = parseWorkItemRevisionsCsv(csv);
 
     expect(revisions.length).toBe(1);
-    expect(revisions[0].workItemId).toBe(32622);
+    expect(revisions[0].workItemId).toBe(101);
     expect(revisions[0].state).toBe('New');
     expect(revisions[0].iterationPath).toBe('Team\\Sprint 2');
     expect(revisions[0].assignedTo).toBe('Alice Smith');
@@ -25,14 +25,14 @@ describe('parseWorkItemRevisionsCsv', () => {
     const csv =
       VALID_HEADER +
       '\n' +
-      '"32616","18-08-2026 10:02:19","Team\\Sprint 2",' +
-      '"FastStats expressions fail (decimal "","" / list "";"" not converted)",' +
+      '"102","14-03-2026 11:05:00","Team\\Sprint 2",' +
+      '"Treat quoted separators as text (comma "","" / semicolon "";"")",' +
       '"Code review","Moved to state Code review","Alice Smith"';
 
     const revisions = parseWorkItemRevisionsCsv(csv);
 
     expect(revisions.length).toBe(1);
-    expect(revisions[0].title).toBe('FastStats expressions fail (decimal "," / list ";" not converted)');
+    expect(revisions[0].title).toBe('Treat quoted separators as text (comma "," / semicolon ";")');
     expect(revisions[0].state).toBe('Code review');
   });
 
@@ -40,26 +40,26 @@ describe('parseWorkItemRevisionsCsv', () => {
     const csv =
       VALID_HEADER +
       '\n' +
-      '"not-a-number","18-08-2026 12:15:07","Team\\Sprint 2","Title","New","New","Someone"\n' +
-      '"32611","18-08-2026 11:31:22","Team\\Sprint 2","Title 2","Closed","Moved out of state Code review","Casey Lee"';
+      '"not-a-number","14-03-2026 10:20:30","Team\\Sprint 2","Title","New","New","Someone"\n' +
+      '"103","14-03-2026 12:00:00","Team\\Sprint 2","Title 2","Closed","Moved out of state Code review","Casey Lee"';
 
     const revisions = parseWorkItemRevisionsCsv(csv);
 
     expect(revisions.length).toBe(1);
-    expect(revisions[0].workItemId).toBe(32611);
+    expect(revisions[0].workItemId).toBe(103);
   });
 
   it('skips a row with an unparseable timestamp, keeping the rest', () => {
     const csv =
       VALID_HEADER +
       '\n' +
-      '"32611","not-a-date","Team\\Sprint 2","Title","New","New","Someone"\n' +
-      '"32614","18-08-2026 07:16:58","Team\\Sprint 2","Title 2","New","New","Bob Jones"';
+      '"104","not-a-date","Team\\Sprint 2","Title","New","New","Someone"\n' +
+      '"105","14-03-2026 13:45:15","Team\\Sprint 2","Title 2","New","New","Bob Jones"';
 
     const revisions = parseWorkItemRevisionsCsv(csv);
 
     expect(revisions.length).toBe(1);
-    expect(revisions[0].workItemId).toBe(32614);
+    expect(revisions[0].workItemId).toBe(105);
   });
 
   it('throws CsvHeaderMismatchError when the export format has changed', () => {

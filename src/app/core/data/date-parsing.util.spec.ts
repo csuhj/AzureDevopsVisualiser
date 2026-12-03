@@ -2,14 +2,14 @@ import { parseRevisionTimestamp } from './date-parsing.util';
 
 describe('parseRevisionTimestamp', () => {
   it('parses a day-first DD-MM-YYYY HH:MM:SS timestamp', () => {
-    const result = parseRevisionTimestamp('18-08-2026 12:15:07');
+    const result = parseRevisionTimestamp('14-03-2026 10:20:30');
     expect(result).not.toBeNull();
     expect(result!.getFullYear()).toBe(2026);
-    expect(result!.getMonth()).toBe(7); // August, zero-indexed
-    expect(result!.getDate()).toBe(18);
-    expect(result!.getHours()).toBe(12);
-    expect(result!.getMinutes()).toBe(15);
-    expect(result!.getSeconds()).toBe(7);
+    expect(result!.getMonth()).toBe(2); // March, zero-indexed
+    expect(result!.getDate()).toBe(14);
+    expect(result!.getHours()).toBe(10);
+    expect(result!.getMinutes()).toBe(20);
+    expect(result!.getSeconds()).toBe(30);
   });
 
   it('treats a day-of-month <= 12 as day-first, not month-first', () => {
@@ -20,7 +20,7 @@ describe('parseRevisionTimestamp', () => {
   });
 
   it('returns null for an unrecognized format', () => {
-    expect(parseRevisionTimestamp('2026-08-18T12:15:07Z')).toBeNull();
+    expect(parseRevisionTimestamp('2026-03-14T10:20:30Z')).toBeNull();
     expect(parseRevisionTimestamp('not a date')).toBeNull();
     expect(parseRevisionTimestamp('')).toBeNull();
   });

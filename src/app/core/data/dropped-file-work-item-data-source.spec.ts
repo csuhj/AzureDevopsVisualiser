@@ -4,7 +4,7 @@ const CSV =
   '"Work Item ID","Work Item Revision Last Updated","Work Item Revision Iteration Path",' +
   '"Work Item Revision Title","Work Item Revision State","Work Item Revision Reason",' +
   '"Work Item Revision Assigned To"\n' +
-  '"1","18-08-2026 12:15:07","Team\\Sprint 2","A story","New","New","Alice Smith"';
+  '"1","14-03-2026 10:20:30","Team\\Sprint 2","A story","New","New","Alice Smith"';
 
 describe('DroppedFileWorkItemDataSource', () => {
   it('names the file and passes on the work item link prefix', async () => {
