@@ -3,13 +3,14 @@ import { LaneDefinition } from './models/lane-definition.model';
 import { StateChangeEvent } from './models/state-change-event.model';
 import { WorkItem } from './models/work-item.model';
 import { WorkItemRevision } from './models/work-item-revision.model';
-import { WorkItemDataSource } from './work-item-data-source';
+import { Timebox, WorkItemDataSource, WorkItemLoadResult } from './work-item-data-source';
 import { aggregateWorkItems } from './work-item-aggregation.util';
 
 /** Signal-based facade: the only thing feature components talk to for work item data. */
 @Injectable({ providedIn: 'root' })
 export class WorkItemHistoryService {
   private readonly rawRevisions = signal<WorkItemRevision[]>([]);
+  private readonly explicitRange = signal<WorkItemLoadResult['range']>(undefined);
 
   readonly isLoaded = signal(false);
   readonly isLoading = signal(false);
@@ -21,9 +22,20 @@ export class WorkItemHistoryService {
 
   readonly workItems = computed<WorkItem[]>(() => this.aggregation().workItems);
   readonly lanes = computed<LaneDefinition[]>(() => this.aggregation().lanes);
-  readonly timelineRange = computed<{ start: Date; end: Date }>(
-    () => this.aggregation().timelineRange,
-  );
+  /** The source's explicit window when it gives one (widened to cover every revision), else the revisions' own span. */
+  readonly timelineRange = computed<{ start: Date; end: Date }>(() => {
+    const own = this.aggregation().timelineRange;
+    const explicit = this.explicitRange();
+    if (!explicit) {
+      return own;
+    }
+    return {
+      start: new Date(Math.min(explicit.start.getTime(), own.start.getTime())),
+      end: new Date(Math.max(explicit.end.getTime(), own.end.getTime())),
+    };
+  });
+  /** Periods to mark on the scrubber (e.g. the selected sprints); empty for sources that don't supply them. */
+  readonly timeboxes = signal<Timebox[]>([]);
   readonly assignees = computed<string[]>(() => this.aggregation().assignees);
   readonly sprints = computed<string[]>(() => this.aggregation().sprints);
 
@@ -32,8 +44,10 @@ export class WorkItemHistoryService {
     this.isLoading.set(true);
     this.loadError.set(null);
     try {
-      const revisions = await source.loadRevisions();
-      this.rawRevisions.set(revisions);
+      const result = await source.load();
+      this.explicitRange.set(result.range);
+      this.timeboxes.set(result.timeboxes ?? []);
+      this.rawRevisions.set(result.revisions);
       this.isLoaded.set(true);
     } catch (error) {
       this.loadError.set(error instanceof Error ? error.message : String(error));
@@ -45,6 +59,8 @@ export class WorkItemHistoryService {
   /** Discards the loaded data and returns to the pre-load state, so different data can be loaded. */
   reset(): void {
     this.rawRevisions.set([]);
+    this.explicitRange.set(undefined);
+    this.timeboxes.set([]);
     this.isLoaded.set(false);
     this.loadError.set(null);
   }

@@ -6,6 +6,24 @@ export interface SavedConnectionSettings {
   project: string;
   typeScope: WorkItemTypeScope;
   selectedSprintPaths: string[];
+  /** Days after the last sprint's end to keep showing. */
+  overrunDays: number;
+}
+
+export const DEFAULT_OVERRUN_DAYS = 7;
+export const MAX_OVERRUN_DAYS = 28;
+
+/** Whole days in [0, MAX_OVERRUN_DAYS], or the default for anything unusable. */
+export function clampOverrunDays(value: unknown): number {
+  const n =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : NaN;
+  return Number.isFinite(n)
+    ? Math.min(Math.max(Math.round(n), 0), MAX_OVERRUN_DAYS)
+    : DEFAULT_OVERRUN_DAYS;
 }
 
 const SETTINGS_KEY = 'adoVisualiser.connection';
@@ -17,6 +35,7 @@ const DEFAULT_SETTINGS: SavedConnectionSettings = {
   project: '',
   typeScope: 'storiesAndBugs',
   selectedSprintPaths: [],
+  overrunDays: DEFAULT_OVERRUN_DAYS,
 };
 
 export function loadConnectionSettings(): SavedConnectionSettings {
@@ -30,6 +49,7 @@ export function loadConnectionSettings(): SavedConnectionSettings {
       selectedSprintPaths: Array.isArray(saved.selectedSprintPaths)
         ? saved.selectedSprintPaths.filter((p): p is string => typeof p === 'string')
         : [],
+      overrunDays: clampOverrunDays(saved.overrunDays),
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

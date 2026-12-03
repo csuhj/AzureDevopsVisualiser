@@ -1,4 +1,4 @@
-import { WorkItemRevision } from '../models/work-item-revision.model';
+import { WorkItemLoadResult } from '../work-item-data-source';
 import { AzureDevOpsReader } from './azure-devops-client';
 import { SprintIteration, WorkItemTypeScope } from './azure-devops.model';
 import {
@@ -7,6 +7,7 @@ import {
   clipToWindow,
   isUnderAnyPath,
   replayUpdates,
+  sprintEndExclusive,
   sprintWindow,
   toWorkItemRevisions,
 } from './azure-devops-revisions.util';
@@ -14,6 +15,8 @@ import {
 export interface SprintRevisionRequest {
   sprints: readonly SprintIteration[];
   typeScope: WorkItemTypeScope;
+  /** Days after the last sprint's end to keep following the same items. */
+  overrunDays: number;
   now: Date;
 }
 
@@ -22,23 +25,26 @@ const HISTORY_CONCURRENCY = 6;
 
 /**
  * Pulls the revision history of every work item that was in any of the
- * selected sprints during those sprints, clipped to the sprints' time window:
+ * selected sprints during those sprints, clipped to the sprints' time window
+ * plus an overrun period after the last one:
  *  1. WIQL queries (sampled through each sprint with ASOF) find the item IDs.
  *  2. Each item's update history is fetched (one small request per item).
  *  3. Updates are replayed into revisions and clipped to the window.
- * Request count scales with the sprints' size, not the project's.
+ * Request count scales with the sprints' size, not the project's. The result
+ * carries the window as the timeline range (so it extends past the last
+ * change) and the sprints as timeboxes to draw on the scrubber.
  */
 export async function fetchSprintRevisions(
   reader: AzureDevOpsReader,
   request: SprintRevisionRequest,
   onProgress: (message: string) => void = () => undefined,
-): Promise<WorkItemRevision[]> {
-  const { sprints, typeScope, now } = request;
+): Promise<WorkItemLoadResult> {
+  const { sprints, typeScope, overrunDays, now } = request;
   if (sprints.length === 0) {
     throw new Error('Select at least one sprint.');
   }
   const paths = sprints.map((s) => s.path);
-  const window = sprintWindow(sprints, now);
+  const window = sprintWindow(sprints, now, overrunDays);
 
   onProgress('Finding work items in the selected sprints…');
   const idLists = await mapWithConcurrency(asOfInstants(sprints, now), WIQL_CONCURRENCY, (asOf) =>
@@ -58,15 +64,25 @@ export async function fetchSprintRevisions(
       return []; // deleted since
     }
     const clipped = clipToWindow(replayUpdates(id, updates), window);
-    // Drop items whose only time in a selected sprint fell outside the window.
-    return clipped.some((s) => isUnderAnyPath(s.iterationPath, paths)) ? clipped : [];
+    // Keep only items that were in a selected sprint while the sprints ran;
+    // joining one during the overrun period doesn't count.
+    const inSprint = clipped.some(
+      (s) => s.timestamp <= window.sprintsEnd && isUnderAnyPath(s.iterationPath, paths),
+    );
+    return inSprint ? clipped : [];
   });
 
   const revisions = toWorkItemRevisions(perItem.flat());
   if (revisions.length === 0) {
     throw new Error(noItemsMessage(typeScope));
   }
-  return revisions;
+  return {
+    revisions,
+    range: { start: window.start, end: window.end },
+    timeboxes: [...sprints]
+      .sort((a, b) => a.start.getTime() - b.start.getTime())
+      .map((s) => ({ label: s.name, start: s.start, end: sprintEndExclusive(s) })),
+  };
 }
 
 function noItemsMessage(typeScope: WorkItemTypeScope): string {

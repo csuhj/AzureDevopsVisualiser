@@ -11,6 +11,8 @@ import {
   sprintEndExclusive,
 } from './azure-devops-revisions.util';
 import {
+  MAX_OVERRUN_DAYS,
+  clampOverrunDays,
   clearPat,
   loadConnectionSettings,
   loadPat,
@@ -102,6 +104,18 @@ import {
             />
             Stories and bugs only (untick to include tasks and other types)
           </label>
+          <label class="overrun">
+            Keep showing
+            <input
+              type="number"
+              min="0"
+              [max]="maxOverrunDays"
+              step="1"
+              [value]="overrunDays()"
+              (change)="onOverrunDaysChange($event)"
+            />
+            days after the last sprint ends
+          </label>
         </fieldset>
         <div class="actions">
           <button
@@ -186,6 +200,14 @@ import {
       .sprint-name {
         flex: 1 1 auto;
       }
+      .overrun {
+        display: block;
+        margin-top: 6px;
+      }
+      .overrun input {
+        width: 48px;
+        margin: 0 4px;
+      }
       .error {
         color: #ff8080;
         white-space: pre-wrap;
@@ -203,6 +225,8 @@ export class AzureDevOpsConnectionComponent {
   readonly project = signal(this.saved.project);
   readonly pat = signal(loadPat());
   readonly typeScope = signal<WorkItemTypeScope>(this.saved.typeScope);
+  readonly overrunDays = signal(this.saved.overrunDays);
+  readonly maxOverrunDays = MAX_OVERRUN_DAYS;
   readonly sprints = signal<SprintIteration[]>([]);
   readonly selectedPaths = signal(new Set(this.saved.selectedSprintPaths));
 
@@ -281,6 +305,12 @@ export class AzureDevOpsConnectionComponent {
     this.selectedPaths.set(next);
   }
 
+  onOverrunDaysChange(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.overrunDays.set(clampOverrunDays(input.value));
+    input.value = String(this.overrunDays()); // show the clamped value
+  }
+
   toggleTypeScope(): void {
     this.typeScope.update((scope) => (scope === 'storiesAndBugs' ? 'all' : 'storiesAndBugs'));
   }
@@ -298,7 +328,12 @@ export class AzureDevOpsConnectionComponent {
     }
     this.persist(connection);
     this.lastAction.set('load');
-    this.dataSource.configure({ connection, sprints, typeScope: this.typeScope() });
+    this.dataSource.configure({
+      connection,
+      sprints,
+      typeScope: this.typeScope(),
+      overrunDays: this.overrunDays(),
+    });
     await this.history.load(this.dataSource);
 
     if (this.history.isLoaded() && this.isActiveSource()) {
@@ -360,6 +395,7 @@ export class AzureDevOpsConnectionComponent {
       organization: this.organization().trim(),
       project: connection.project,
       typeScope: this.typeScope(),
+      overrunDays: this.overrunDays(),
       // Keep only paths that exist in this project's list (when we have one).
       selectedSprintPaths:
         this.sprints().length > 0

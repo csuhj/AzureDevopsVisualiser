@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AssigneeFilterService } from '../../core/filters/assignee-filter.service';
 import { SprintFilterService } from '../../core/filters/sprint-filter.service';
 import { WorkItemHistoryService } from '../../core/data/work-item-history.service';
@@ -76,12 +76,17 @@ export class TimelineEngineService {
   });
 
   constructor() {
-    // Seed the initial position once data (and its timeline range) becomes available.
+    // Each newly loaded dataset starts paused at its own beginning (not wherever the
+    // previous one was left), and unloading stops any playback still running.
     effect(() => {
       const idx = this.index();
-      if (idx && this.position() === 0) {
-        this.position.set(this.history.timelineRange().start.getTime());
-      }
+      untracked(() => {
+        this.pause();
+        this.lastChangedItemIds.set(new Set());
+        if (idx) {
+          this.position.set(this.history.timelineRange().start.getTime());
+        }
+      });
     });
   }
 
@@ -181,7 +186,9 @@ export class TimelineEngineService {
       const elapsedRealMs = now - lastFrameTime;
       lastFrameTime = now;
 
-      const nextEventT = nextEventTimestampAfter(idx, this.position());
+      // After the last event, aim for the range end, so a quiet tail (e.g. the days after
+      // the sprint) is skipped like any other idle gap instead of stalling playback.
+      const nextEventT = nextEventTimestampAfter(idx, this.position()) ?? rangeEndMs;
       const nextPosition = computeNextRealTimePosition({
         position: this.position(),
         elapsedRealMs,

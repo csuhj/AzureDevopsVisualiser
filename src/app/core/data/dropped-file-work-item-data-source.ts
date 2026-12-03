@@ -1,7 +1,6 @@
 import { Injectable } from '@angular/core';
 import { parseWorkItemRevisionsCsv } from './csv-parser.util';
-import { WorkItemRevision } from './models/work-item-revision.model';
-import { WorkItemDataSource } from './work-item-data-source';
+import { WorkItemDataSource, WorkItemLoadResult } from './work-item-data-source';
 
 /**
  * v1 data source: the CSV text comes from a file the user drags/drops (or
@@ -18,10 +17,11 @@ export class DroppedFileWorkItemDataSource implements WorkItemDataSource {
     this.pendingCsvText = csvText;
   }
 
-  async loadRevisions(): Promise<WorkItemRevision[]> {
+  async load(): Promise<WorkItemLoadResult> {
     if (this.pendingCsvText === null) {
       throw new Error('No file has been provided yet.');
     }
-    return parseWorkItemRevisionsCsv(this.pendingCsvText);
+    // No sprint dates in the export: the timeline spans the revisions themselves.
+    return { revisions: parseWorkItemRevisionsCsv(this.pendingCsvText) };
   }
 }

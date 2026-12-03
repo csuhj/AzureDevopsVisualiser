@@ -185,6 +185,20 @@ describe('sprintWindow', () => {
   it('ends at now for a running sprint', () => {
     const now = new Date(2026, 6, 22, 15);
     expect(sprintWindow([s1, s2], now).end).toEqual(now);
+    expect(sprintWindow([s1, s2], now).sprintsEnd).toEqual(now);
+  });
+
+  it('extends past the last sprint by the overrun days, keeping the sprints own end', () => {
+    const w = sprintWindow([s1, s2], new Date(2026, 8, 1), 7);
+    expect(w.sprintsEnd).toEqual(new Date(new Date(2026, 7, 1).getTime() - 1));
+    expect(w.end).toEqual(new Date(new Date(2026, 7, 8).getTime() - 1));
+  });
+
+  it('caps the overrun at now', () => {
+    const now = new Date(2026, 7, 3, 9);
+    const w = sprintWindow([s1, s2], now, 7);
+    expect(w.end).toEqual(now);
+    expect(w.sprintsEnd).toEqual(new Date(new Date(2026, 7, 1).getTime() - 1));
   });
 });
 

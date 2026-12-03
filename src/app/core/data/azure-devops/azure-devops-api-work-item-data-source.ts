@@ -1,6 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { WorkItemRevision } from '../models/work-item-revision.model';
-import { WorkItemDataSource } from '../work-item-data-source';
+import { WorkItemDataSource, WorkItemLoadResult } from '../work-item-data-source';
 import { AzureDevOpsClient } from './azure-devops-client';
 import { AzureDevOpsConnection, SprintIteration, WorkItemTypeScope } from './azure-devops.model';
 import { flattenIterations } from './azure-devops-revisions.util';
@@ -10,13 +9,15 @@ export interface AzureDevOpsLoadRequest {
   connection: AzureDevOpsConnection;
   sprints: SprintIteration[];
   typeScope: WorkItemTypeScope;
+  /** Days after the last sprint's end to keep showing, for work that finishes late. */
+  overrunDays: number;
 }
 
 /**
  * Live data source: pulls revision history straight from the Azure DevOps
  * REST API in the browser, authenticated with the user's PAT. The connection
- * form calls `configure()` before `WorkItemHistoryService.load()` triggers
- * `loadRevisions()`, mirroring how the dropped-file source is fed.
+ * form calls `configure()` before passing this source to
+ * `WorkItemHistoryService.load()`, mirroring how the dropped-file source is fed.
  */
 @Injectable({ providedIn: 'root' })
 export class AzureDevOpsApiWorkItemDataSource implements WorkItemDataSource {
@@ -36,15 +37,15 @@ export class AzureDevOpsApiWorkItemDataSource implements WorkItemDataSource {
     return flattenIterations(tree).filter((sprint) => sprint.start.getTime() <= now);
   }
 
-  async loadRevisions(): Promise<WorkItemRevision[]> {
+  async load(): Promise<WorkItemLoadResult> {
     if (!this.request) {
       throw new Error('No Azure DevOps connection has been configured yet.');
     }
-    const { connection, sprints, typeScope } = this.request;
+    const { connection, sprints, typeScope, overrunDays } = this.request;
     try {
       return await fetchSprintRevisions(
         new AzureDevOpsClient(connection),
-        { sprints, typeScope, now: new Date() },
+        { sprints, typeScope, overrunDays, now: new Date() },
         (message) => this.progress.set(message),
       );
     } finally {

@@ -18,6 +18,11 @@ export interface TimeWindow {
   end: Date;
 }
 
+export interface SprintWindow extends TimeWindow {
+  /** Last moment of the selected sprints themselves, before any overrun period (capped at now). */
+  sprintsEnd: Date;
+}
+
 /** Most ASOF queries to run when finding which items were in the selected sprints. */
 const MAX_ASOF_QUERIES = 60;
 
@@ -172,11 +177,25 @@ export function asOfInstants(sprints: readonly SprintIteration[], now: Date): (D
   return includesNow ? [...sorted, null] : sorted;
 }
 
-/** From the first selected sprint's start to the last one's end, or now if that's sooner. */
-export function sprintWindow(sprints: readonly SprintIteration[], now: Date): TimeWindow {
+/**
+ * From the first selected sprint's start to `overrunDays` after the last
+ * one's end (so work finishing late stays visible), or now if that's sooner.
+ */
+export function sprintWindow(
+  sprints: readonly SprintIteration[],
+  now: Date,
+  overrunDays = 0,
+): SprintWindow {
   const start = Math.min(...sprints.map((s) => s.start.getTime()));
-  const end = Math.max(...sprints.map((s) => sprintEndExclusive(s).getTime() - 1));
-  return { start: new Date(start), end: new Date(Math.min(end, now.getTime())) };
+  const lastEndExclusive = sprints
+    .map(sprintEndExclusive)
+    .reduce((latest, end) => (end > latest ? end : latest));
+  const nowMs = now.getTime();
+  return {
+    start: new Date(start),
+    end: new Date(Math.min(addDays(lastEndExclusive, overrunDays).getTime() - 1, nowMs)),
+    sprintsEnd: new Date(Math.min(lastEndExclusive.getTime() - 1, nowMs)),
+  };
 }
 
 function identityName(value: unknown): string {

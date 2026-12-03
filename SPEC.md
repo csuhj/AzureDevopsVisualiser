@@ -17,16 +17,19 @@ No data is bundled with the app. When nothing is loaded, the page offers two way
 
 - The user enters an organisation (name or URL), a project and a personal access token (PAT) with the **Work Items (Read)** scope, then picks one or more sprints from the project's iteration tree (dated iterations that have started, newest first, current one marked) and whether to include only stories and bugs (the default: requirement and bug categories) or all work item types.
 - Everything runs in the browser: Azure DevOps Services supports CORS for PAT-authenticated requests, so there is no server of our own. Requests go only to the organisation URL, with `credentials: 'omit'` (no cookies).
-- The PAT is kept in `sessionStorage` (dropped when the tab closes). Organisation, project, type choice and selected sprints are remembered in `localStorage`. If all three connection fields are present on load, the sprint list is fetched straight away.
+- The PAT is kept in `sessionStorage` (dropped when the tab closes). Organisation, project, type choice, selected sprints and the overrun days are remembered in `localStorage`. If all three connection fields are present on load, the sprint list is fetched straight away.
 - Which items: WIQL can only match an item's iteration path at a single moment (there's no "was ever" for iteration paths), so the app runs one `ASOF` query per day of each selected sprint plus each sprint's last moment (or "now" for a running sprint), capped at about 60 queries, and takes the union. Items added and removed again within the same day can be missed.
 - History: each item's `/updates` history is fetched (6 in flight, paged at 200) and replayed into one revision per change to state, reason, title, iteration path or assigned to. Request count scales with the sprints' size, not the project's.
-- Window: revisions are clipped to the selected sprints' span (first sprint's start → last sprint's end, or now). An item's last revision before the window opens is carried in at the window start, so it appears in its lane from the first frame without stretching the timeline back to its creation; as a consequence its time-in-lane counts from the window start. Items never in a selected sprint during the window are dropped.
+- Window: revisions are clipped to the selected sprints' span plus an overrun period (first sprint's start → N days after the last sprint's end, default 7, 0–28, set in the form; capped at now), so work that finishes after the sprint can still be followed. An item's last revision before the window opens is carried in at the window start, so it appears in its lane from the first frame without stretching the timeline back to its creation; as a consequence its time-in-lane counts from the window start. Items never in a selected sprint while the sprints themselves ran are dropped (joining one during the overrun period doesn't count).
+- The window is passed on as the explicit timeline range (so the scrubber reaches its end even if nothing changes in the overrun days), and the selected sprints as timeboxes to draw on the scrubber.
 - After loading, the iteration filter is pre-set to the selected sprints, so the board shows each item only while it's in one of them (the sprint board view). Clearing the filter shows everything fetched.
 - Throttling (429/503) is retried with exponential backoff; a rejected PAT (401, or 203 with a sign-in page), access denied, not found and unreachable organisation each get a specific message.
 
 ## Timeline scope
 
-- The visualised timeline window is the full span of the loaded data: from its earliest to its latest revision timestamp, across every iteration/sprint value present. There is no hardcoded sprint scoping — a differently-scoped export (different sprint numbers, more or fewer sprints) works without code changes.
+- For a CSV export, the visualised timeline window is the full span of the loaded data: from its earliest to its latest revision timestamp, across every iteration/sprint value present. There is no hardcoded sprint scoping — a differently-scoped export (different sprint numbers, more or fewer sprints) works without code changes.
+- For a live Azure DevOps load, the window is the selected sprints plus the overrun days (see above), widened if necessary to cover every revision.
+- Each newly loaded dataset starts paused at the beginning of its own window.
 - The sprint/iteration filter's chip list (see below) is likewise derived from the distinct iteration-path values found in the loaded file, not a fixed pair of names.
 
 ## Swimlanes
@@ -51,7 +54,8 @@ No data is bundled with the app. When nothing is loaded, the page offers two way
 ## Timeline controls
 
 - **Play / Pause** button.
-- **Scrubber/slider** spanning the loaded file's timeline window; draggable to jump to any point instantly.
+- **Scrubber/slider** spanning the loaded data's timeline window; draggable to jump to any point instantly. For a live load, each selected sprint is drawn as a labelled band under the slider, with a dashed "after sprint" band for the overrun days, and the time readout names the sprint at the current position (or "after <last sprint>").
+- Real-time playback treats the end of the window as a final stop, so a quiet stretch after the last change (e.g. the overrun days) is skipped like any other idle gap.
 - **Two playback modes**, user-switchable via a toggle, sharing the same scrubber and play/pause:
   - **Event-stepped**: play advances strictly through the ordered sequence of actual **state-change (lane transition) events** — same-state revisions (reassignment, title/reason edits with no lane movement) are skipped by default, since they're ~76% of all revisions and wouldn't visibly move anything. The delay between steps (ms) is user-adjustable.
   - **Real-time scaled**: play advances using real elapsed calendar time mapped through a configurable compression ratio (sim-seconds per real day, user-adjustable), so pacing reflects true gaps between updates (including quiet nights/weekends), capped so no single idle gap stalls playback indefinitely.

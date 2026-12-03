@@ -89,9 +89,9 @@ describe('fetchSprintRevisions', () => {
     );
     const progress: string[] = [];
 
-    const revisions = await fetchSprintRevisions(
+    const { revisions, range, timeboxes } = await fetchSprintRevisions(
       reader,
-      { sprints: [SPRINT], typeScope: 'storiesAndBugs', now: NOW },
+      { sprints: [SPRINT], typeScope: 'storiesAndBugs', overrunDays: 0, now: NOW },
       (message) => progress.push(message),
     );
 
@@ -103,12 +103,75 @@ describe('fetchSprintRevisions', () => {
       [2, 'New', new Date(at(8)), 2],
     ]);
     expect(progress[progress.length - 1]).toBe('Fetching history: 4 / 4 work items');
+    expect(range).toEqual({
+      start: SPRINT.start,
+      end: new Date(new Date(2026, 6, 11).getTime() - 1),
+    });
+    expect(timeboxes).toEqual([
+      { label: 'Sprint 1', start: SPRINT.start, end: new Date(2026, 6, 11) },
+    ]);
+  });
+
+  it('follows the same items into the overrun period without admitting items that join during it', async () => {
+    const reader = new FakeReader(() => [1, 2], {
+      1: [
+        update(1, at(6, 10), {
+          'System.State': 'Active',
+          'System.Title': 'Overran',
+          'System.IterationPath': 'Proj\\Sprint 1',
+        }),
+        update(2, at(14), { 'System.State': 'Closed' }), // 4 days after the sprint: kept
+        update(3, at(20), { 'System.State': 'Removed' }), // past the 7-day overrun: dropped
+      ],
+      // Moved into the (finished) sprint during the overrun period: not part of the sprint.
+      2: [
+        update(1, at(1), {
+          'System.State': 'New',
+          'System.Title': 'Late',
+          'System.IterationPath': 'Proj',
+        }),
+        update(2, at(13), { 'System.IterationPath': 'Proj\\Sprint 1' }),
+      ],
+    });
+
+    const { revisions, range } = await fetchSprintRevisions(reader, {
+      sprints: [SPRINT],
+      typeScope: 'all',
+      overrunDays: 7,
+      now: NOW,
+    });
+
+    expect(revisions.map((r) => [r.workItemId, r.state])).toEqual([
+      [1, 'Active'],
+      [1, 'Closed'],
+    ]);
+    // Sprint ends after 10 Jul; the window runs on to the end of 17 Jul.
+    expect(range?.end).toEqual(new Date(new Date(2026, 6, 18).getTime() - 1));
+  });
+
+  it('stops the overrun at now', async () => {
+    const now = new Date(2026, 6, 13, 12);
+    const reader = new FakeReader(() => [1], {
+      1: [update(1, at(7), { 'System.State': 'New', 'System.IterationPath': 'Proj\\Sprint 1' })],
+    });
+    const { range } = await fetchSprintRevisions(reader, {
+      sprints: [SPRINT],
+      typeScope: 'all',
+      overrunDays: 7,
+      now,
+    });
+    expect(range?.end).toEqual(now);
   });
 
   it('explains when no work items match', async () => {
     const reader = new FakeReader(() => [], {});
     await expectAsync(
-      fetchSprintRevisions(reader, { sprints: [SPRINT], typeScope: 'storiesAndBugs', now: NOW }),
+      fetchSprintRevisions(reader, {
+        sprints: [SPRINT],
+        typeScope: 'storiesAndBugs',
+        overrunDays: 7,
+        now: NOW,
+      }),
     ).toBeRejectedWithError(/No stories or bugs/);
   });
 
@@ -116,7 +179,12 @@ describe('fetchSprintRevisions', () => {
     const reader = new FakeReader(() => [1], {});
     spyOn(reader, 'getWorkItemUpdates').and.rejectWith(new Error('throttled'));
     await expectAsync(
-      fetchSprintRevisions(reader, { sprints: [SPRINT], typeScope: 'all', now: NOW }),
+      fetchSprintRevisions(reader, {
+        sprints: [SPRINT],
+        typeScope: 'all',
+        overrunDays: 7,
+        now: NOW,
+      }),
     ).toBeRejectedWithError('throttled');
   });
 });
