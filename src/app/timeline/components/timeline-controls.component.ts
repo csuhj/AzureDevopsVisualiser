@@ -62,17 +62,23 @@ import { computeTimeboxBands, timeboxLabelAt } from '../timebox-bands.util';
       }
 
       <div class="scrubber-wrap">
-        <input
-          type="range"
-          class="scrubber"
-          [min]="rangeStartMs()"
-          [max]="rangeEndMs()"
-          [value]="engine.position()"
-          (pointerdown)="onDragStart()"
-          (input)="onScrub($event)"
-          (pointerup)="onDragEnd()"
-          aria-label="Timeline position"
-        />
+        <div class="slider">
+          <!-- Drawn track, inset by half the thumb so its ends match the thumb's travel. -->
+          <div class="track" aria-hidden="true">
+            <div class="fill" [style.width.%]="progressPct()"></div>
+          </div>
+          <input
+            type="range"
+            class="scrubber"
+            [min]="rangeStartMs()"
+            [max]="rangeEndMs()"
+            [value]="engine.position()"
+            (pointerdown)="onDragStart()"
+            (input)="onScrub($event)"
+            (pointerup)="onDragEnd()"
+            aria-label="Timeline position"
+          />
+        </div>
         @if (timeboxBands().length > 0) {
           <!-- Decorative: the current sprint is also announced in the time readout. -->
           <div class="timebox-track" aria-hidden="true">
@@ -91,10 +97,11 @@ import { computeTimeboxBands, timeboxLabelAt } from '../timebox-bands.util';
         }
       </div>
 
+      <!-- Fixed width, so the scrubber beside it doesn't resize as the time changes. -->
       <div class="current-time" aria-live="polite">
-        {{ currentLabel() }}
+        <span class="time">{{ currentLabel() }}</span>
         @if (currentTimebox()) {
-          <span class="current-timebox">· {{ currentTimebox() }}</span>
+          <span class="current-timebox">{{ currentTimebox() }}</span>
         }
       </div>
 
@@ -135,15 +142,76 @@ import { computeTimeboxBands, timeboxLabelAt } from '../timebox-bands.util';
         display: flex;
         flex-direction: column;
       }
-      .scrubber {
-        width: 100%;
-        margin: 0;
+      /* The thumb is 14px: the track and bands are inset by half of it (7px) each side,
+         which is exactly the range of the thumb's centre. */
+      .slider {
+        position: relative;
+        height: 16px;
       }
-      /* Inset by about half the thumb width so band edges line up with thumb positions. */
+      .track {
+        position: absolute;
+        top: 5px;
+        left: 7px;
+        right: 7px;
+        height: 6px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.18);
+        overflow: hidden;
+        pointer-events: none;
+      }
+      .fill {
+        height: 100%;
+        background: #4d8fef;
+      }
+      .scrubber {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        appearance: none;
+        background: transparent;
+        cursor: pointer;
+      }
+      .scrubber::-webkit-slider-runnable-track {
+        height: 16px;
+        background: transparent;
+      }
+      .scrubber::-moz-range-track {
+        height: 16px;
+        background: transparent;
+      }
+      .scrubber::-webkit-slider-thumb {
+        appearance: none;
+        box-sizing: border-box;
+        width: 14px;
+        height: 14px;
+        margin-top: 1px;
+        border: 2px solid #e8ecf3;
+        border-radius: 50%;
+        background: #4d8fef;
+      }
+      .scrubber::-moz-range-thumb {
+        box-sizing: border-box;
+        width: 14px;
+        height: 14px;
+        border: 2px solid #e8ecf3;
+        border-radius: 50%;
+        background: #4d8fef;
+      }
+      .scrubber:focus-visible {
+        outline: none;
+      }
+      .scrubber:focus-visible::-webkit-slider-thumb {
+        box-shadow: 0 0 0 3px rgba(111, 168, 255, 0.6);
+      }
+      .scrubber:focus-visible::-moz-range-thumb {
+        box-shadow: 0 0 0 3px rgba(111, 168, 255, 0.6);
+      }
       .timebox-track {
         position: relative;
         height: 16px;
-        margin: 2px 8px 0;
+        margin: 1px 7px 0;
       }
       .timebox {
         position: absolute;
@@ -165,13 +233,22 @@ import { computeTimeboxBands, timeboxLabelAt } from '../timebox-bands.util';
         background: none;
         opacity: 0.8;
       }
-      .current-timebox {
-        opacity: 0.75;
-      }
       .current-time {
+        flex: 0 0 190px;
+        display: flex;
+        flex-direction: column;
         font-size: 13px;
+        font-variant-numeric: tabular-nums;
         white-space: nowrap;
-        min-width: 160px;
+      }
+      .time,
+      .current-timebox {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .current-timebox {
+        font-size: 11px;
+        opacity: 0.75;
       }
       .speed-input {
         display: flex;
@@ -207,6 +284,13 @@ export class TimelineControlsComponent {
   readonly currentTimebox = computed(() =>
     timeboxLabelAt(this.history.timeboxes(), this.engine.position()),
   );
+
+  /** How far through the timeline the position is, for the drawn track's fill. */
+  readonly progressPct = computed(() => {
+    const span = this.rangeEndMs() - this.rangeStartMs();
+    const pct = span > 0 ? ((this.engine.position() - this.rangeStartMs()) / span) * 100 : 0;
+    return Math.min(Math.max(pct, 0), 100);
+  });
 
   readonly currentLabel = computed(() =>
     new Date(this.engine.position()).toLocaleString(undefined, {

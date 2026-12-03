@@ -60,7 +60,7 @@ No data is bundled with the app. When nothing is loaded, the page offers two way
 ## Timeline controls
 
 - **Play / Pause** button.
-- **Scrubber/slider** spanning the loaded data's timeline window; draggable to jump to any point instantly. For a live load, each selected sprint is drawn as a labelled band under the slider, with a dashed "after sprint" band for the overrun days, and the time readout names the sprint at the current position (or "after <last sprint>").
+- **Scrubber/slider** spanning the loaded data's timeline window; draggable to jump to any point instantly. For a live load, each selected sprint is drawn as a labelled band under the slider, with a dashed "after sprint" band for the overrun days, and the time readout names the sprint at the current position (or "after <last sprint>") on a second line. The readout has a fixed width, so the scrubber never resizes as the time changes. The slider is custom-drawn with its track inset by half the thumb width, so the track's ends, the thumb's travel and the sprint bands beneath all line up.
 - Real-time playback treats the end of the window as a final stop, so a quiet stretch after the last change (e.g. the overrun days) is skipped like any other idle gap.
 - **Two playback modes**, user-switchable via a toggle, sharing the same scrubber and play/pause:
   - **Event-stepped**: play advances strictly through the ordered sequence of actual **state-change (lane transition) events** — same-state revisions (reassignment, title/reason edits with no lane movement) are skipped by default, since they're ~76% of all revisions and wouldn't visibly move anything. The delay between steps (ms) is user-adjustable.
