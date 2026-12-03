@@ -56,6 +56,9 @@
         },
         "serve": {
           "builder": "@angular/build:dev-server",
+          "options": {
+            "port": 4247
+          },
           "configurations": {
             "production": {
               "buildTarget": "azure-devops-visualiser:build:production"

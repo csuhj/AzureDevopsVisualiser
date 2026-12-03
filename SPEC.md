@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A single-page Angular app that visually replays how work items moved through Azure DevOps workflow states over a given export's timeline (originally built around Sprint 180 and Sprint 181, but not tied to that pair), to help the team spot process blockages (states where work piles up or stalls).
+A single-page Angular app that visually replays how work items moved through Azure DevOps workflow states over a given export's timeline (originally built around a two-sprint export, but not tied to any particular sprints), to help the team spot process blockages (states where work piles up or stalls).
 
 ## Data sources
 
@@ -71,7 +71,7 @@ No data is bundled with the app. When nothing is loaded, the page offers two way
 
 ## Filters
 
-- Both filters are dropdowns sharing one row with the Lanes switch: a button summarising the selection (`Assignee: All`, `Iteration: Sprint 188`, `Assignee: Adam Robertson +2`; highlighted while a filter is active) opens a popup with a short note on how the filter applies, a checkbox per value and a **Show all** button. Nothing ticked means no filter. The popup stays open while ticking, and closes on a click elsewhere, Escape (focus returns to the button) or tabbing away.
+- Both filters are dropdowns sharing one row with the Lanes switch: a button summarising the selection (`Assignee: All`, `Iteration: Sprint 188`, `Assignee: Alice Smith +2`; highlighted while a filter is active) opens a popup with a short note on how the filter applies, a checkbox per value and a **Show all** button. Nothing ticked means no filter. The popup stays open while ticking, and closes on a click elsewhere, Escape (focus returns to the button) or tabbing away.
 
 ## Assignee filter
 
