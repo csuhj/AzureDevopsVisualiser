@@ -37,35 +37,37 @@ import { TimelineControlsComponent } from '../../timeline/components/timeline-co
           </button>
         </div>
         <app-timeline-controls />
-        <app-assignee-filter />
-        <app-sprint-filter />
-        @if (history.hasBoardColumns()) {
-          <div class="lane-mode" role="radiogroup" aria-label="Lanes">
-            Lanes:
-            <label>
-              <input
-                type="radio"
-                name="laneMode"
-                [checked]="history.laneMode() === 'boardColumns'"
-                (change)="history.laneMode.set('boardColumns')"
-              />
-              Board columns
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="laneMode"
-                [checked]="history.laneMode() === 'states'"
-                (change)="history.laneMode.set('states')"
-              />
-              States
-            </label>
-          </div>
-        } @else if (history.boardColumnsUnavailable(); as reason) {
-          <span class="lane-mode-note" [title]="reason">
-            Lanes show states: the board's columns couldn't be read.
-          </span>
-        }
+        <div class="filter-row">
+          <app-assignee-filter />
+          <app-sprint-filter />
+          @if (history.hasBoardColumns()) {
+            <div class="lane-mode" role="radiogroup" aria-label="Lanes">
+              Lanes:
+              <label>
+                <input
+                  type="radio"
+                  name="laneMode"
+                  [checked]="history.laneMode() === 'boardColumns'"
+                  (change)="history.laneMode.set('boardColumns')"
+                />
+                Board columns
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="laneMode"
+                  [checked]="history.laneMode() === 'states'"
+                  (change)="history.laneMode.set('states')"
+                />
+                States
+              </label>
+            </div>
+          } @else if (history.boardColumnsUnavailable(); as reason) {
+            <span class="lane-mode-note" [title]="reason">
+              Lanes show states: the board's columns couldn't be read.
+            </span>
+          }
+        </div>
       </div>
       <app-swimlane-board class="page-board" />
     }
@@ -112,15 +114,23 @@ import { TimelineControlsComponent } from '../../timeline/components/timeline-co
         gap: 6px 16px;
         padding: 8px 12px 0;
       }
+      .filter-row {
+        flex: 1 1 100%;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+        padding: 4px 12px 8px;
+      }
       .lane-mode {
         display: flex;
         align-items: center;
         gap: 10px;
-        margin: 6px 12px;
+        margin-left: 12px;
         font-size: 12px;
       }
       .lane-mode-note {
-        margin: 6px 12px;
+        margin-left: 12px;
         font-size: 12px;
         opacity: 0.75;
       }

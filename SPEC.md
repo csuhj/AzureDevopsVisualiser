@@ -68,21 +68,25 @@ No data is bundled with the app. When nothing is loaded, the page offers two way
 - Switching modes mid-playback preserves the current position.
 - **Compact mode** toggle (see above) lives alongside these controls.
 
+## Filters
+
+- Both filters are dropdowns sharing one row with the Lanes switch: a button summarising the selection (`Assignee: All`, `Iteration: Sprint 188`, `Assignee: Adam Robertson +2`; highlighted while a filter is active) opens a popup with a short note on how the filter applies, a checkbox per value and a **Show all** button. Nothing ticked means no filter. The popup stays open while ticking, and closes on a click elsewhere, Escape (focus returns to the button) or tabbing away.
+
 ## Assignee filter
 
-- A set of toggleable chips for each assignee (including an explicit "Unassigned" option for the CSV's `Unclassified` value).
+- One option per assignee (including an explicit "Unassigned" option for the CSV's `Unclassified` value).
 - Filtering is **dynamic / time-aware**: a work item is shown or hidden based on **who it's assigned to at the current timeline position**, not a fixed whole-timeline assignee. This means a box can appear or disappear mid-playback if a reassignment event moves it in or out of the selected filter — this is intentional, reflecting true historical ownership at each point in time.
 - Filtering never changes the scrubber's date range — it only hides/shows boxes (and updates the lane card counts).
 
 ## Sprint / iteration filter
 
-- A set of toggleable chips, one per distinct iteration-path value (last path segment) found in the loaded file, alongside the assignee filter.
+- One option per distinct iteration-path value (last path segment) found in the loaded data.
 - Same dynamic/time-aware semantics as the assignee filter: a work item is shown or hidden based on **which sprint/iteration it's tagged to at the current timeline position**. An item that moves between iterations partway through the window will appear or disappear from a single-sprint filter exactly as it crosses that boundary.
 - Filtering never changes the scrubber's date range — it only hides/shows boxes (and updates the lane card counts).
 
 ## Layout
 
-- The timeline controls and both filters are pinned in a fixed header area at the top of the page.
+- The timeline controls, the filter row and the Lanes switch are pinned in a fixed header area at the top of the page.
 - The header's first row says what's loaded, with the **Load different data** button beside it. For a live load: the chosen sprints (as named in the sprint picker, oldest first), the project, the work item types, any overrun days and the timeline's date span. For a CSV file: the file name and the date span. The iteration filter lists every sprint the loaded items were in, which can be more than were chosen, so this row is where to check what was actually loaded.
 - The swimlane board scrolls independently beneath that header (horizontally to pan across lanes, vertically if a lane has more cards than fit on screen) — panning the board never scrolls the controls out of view.
 
