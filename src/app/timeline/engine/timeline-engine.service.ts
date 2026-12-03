@@ -78,12 +78,15 @@ export class TimelineEngineService {
   constructor() {
     // Each newly loaded dataset starts paused at its own beginning (not wherever the
     // previous one was left), and unloading stops any playback still running.
+    // Keyed on the revisions rather than the index, so switching lanes between
+    // board columns and states keeps the current position.
     effect(() => {
-      const idx = this.index();
+      const loaded = this.history.isLoaded();
+      this.history.revisions();
       untracked(() => {
         this.pause();
         this.lastChangedItemIds.set(new Set());
-        if (idx) {
+        if (loaded) {
           this.position.set(this.history.timelineRange().start.getTime());
         }
       });

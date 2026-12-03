@@ -51,6 +51,31 @@ export interface WorkItemUpdate {
   fields?: Record<string, WorkItemFieldChange>;
 }
 
+/** `GET _apis/work/backlogconfiguration` (the team's backlog levels). */
+export interface BacklogConfiguration {
+  /** The stories/backlog items level; its `name` (e.g. `Stories`) also identifies its board. */
+  requirementBacklog?: { id?: string; name?: string };
+}
+
+/** One column of a team's board, from `GET _apis/work/boards/{board}`. */
+export interface BoardColumn {
+  name: string;
+  columnType?: 'incoming' | 'inProgress' | 'outgoing';
+  isSplit?: boolean;
+  /** Work item type name → the state it has while in this column, e.g. `{ "Bug": "Fixed" }`. */
+  stateMappings?: Record<string, string>;
+}
+
+/** `GET _apis/work/boards/{board}`: a team's board, columns in board order. */
+export interface Board {
+  name: string;
+  columns?: BoardColumn[];
+  fields?: {
+    /** The team-specific `WEF_…_Kanban.Column` field that records each card's column. */
+    columnField?: { referenceName?: string };
+  };
+}
+
 export interface ListResponse<T> {
   count: number;
   value: T[];

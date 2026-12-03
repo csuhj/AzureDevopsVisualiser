@@ -1,5 +1,6 @@
 import { UNASSIGNED_LABEL, WorkItemRevision } from '../models/work-item-revision.model';
 import {
+  Board,
   ClassificationNode,
   SprintIteration,
   WorkItemTypeScope,
@@ -21,6 +22,20 @@ export interface TimeWindow {
 export interface SprintWindow extends TimeWindow {
   /** Last moment of the selected sprints themselves, before any overrun period (capped at now). */
   sprintsEnd: Date;
+}
+
+/** What revision replay needs from a team's board. */
+export interface BoardLayout {
+  /** The field recording each card's column in the item's history. */
+  columnField: string;
+  /** In board order. */
+  columns: readonly BoardLayoutColumn[];
+}
+
+export interface BoardLayoutColumn {
+  name: string;
+  /** Lower-cased work item type → lower-cased state that type has in this column. */
+  states: ReadonlyMap<string, string>;
 }
 
 /** Most ASOF queries to run when finding which items were in the selected sprints. */
@@ -198,6 +213,56 @@ export function sprintWindow(
   };
 }
 
+/** Null when the board has no columns to show. */
+export function toBoardLayout(board: Board): BoardLayout | null {
+  const columns = (board.columns ?? [])
+    .filter((column) => column.name?.trim())
+    .map((column) => ({
+      name: column.name.trim(),
+      states: new Map(
+        Object.entries(column.stateMappings ?? {}).map(([type, state]) => [
+          type.toLowerCase(),
+          String(state).toLowerCase(),
+        ]),
+      ),
+    }));
+  if (columns.length === 0) {
+    return null;
+  }
+  // The team's own field: the shared System.BoardColumn can reflect another
+  // team's board when area paths overlap.
+  const columnField = board.fields?.columnField?.referenceName?.trim() || 'System.BoardColumn';
+  return { columnField, columns };
+}
+
+/**
+ * The board column for one revision: the column recorded in the item's
+ * history when it's still on the board and consistent with the item's state;
+ * otherwise the first column the item's state maps to (covering history from
+ * before the item was on this board, and columns since renamed or removed).
+ * Undefined when neither applies, e.g. a Removed item, so the lane falls back
+ * to the state.
+ */
+export function resolveBoardColumn(
+  board: BoardLayout,
+  workItemType: string,
+  state: string,
+  recordedColumn: string,
+): string | undefined {
+  const type = workItemType.toLowerCase();
+  const lowerState = state.toLowerCase();
+  const recorded = recordedColumn
+    ? board.columns.find((c) => c.name.toLowerCase() === recordedColumn.toLowerCase())
+    : undefined;
+  if (recorded) {
+    const mappedState = recorded.states.get(type);
+    if (mappedState === undefined || mappedState === lowerState) {
+      return recorded.name;
+    }
+  }
+  return board.columns.find((c) => c.states.get(type) === lowerState)?.name;
+}
+
 function identityName(value: unknown): string {
   if (value && typeof value === 'object' && 'displayName' in value) {
     const name = (value as { displayName?: unknown }).displayName;
@@ -231,11 +296,14 @@ const TRACKED_FIELDS: readonly [TrackedField, string, (value: unknown) => string
  * Replays an item's update history (each entry holds only the fields that
  * changed) into full snapshots, emitting one whenever a field this app uses
  * changed. Updates that only touch other fields are skipped: they'd never
- * move a card, change its assignee or change its sprint.
+ * move a card, change its assignee or change its sprint. With a board, each
+ * snapshot also gets its board column, and moves between columns that share
+ * a state count as changes.
  */
 export function replayUpdates(
   workItemId: number,
   updates: readonly WorkItemUpdate[],
+  board?: BoardLayout,
 ): RevisionSnapshot[] {
   const current: Record<TrackedField, string> = {
     state: '',
@@ -244,6 +312,8 @@ export function replayUpdates(
     iterationPath: '',
     assignedTo: UNASSIGNED_LABEL,
   };
+  let workItemType = '';
+  let recordedColumn = '';
   const snapshots: RevisionSnapshot[] = [];
   let pendingChange = false;
 
@@ -260,13 +330,29 @@ export function replayUpdates(
         pendingChange = true;
       }
     }
+    if (board) {
+      if (Object.hasOwn(fields, 'System.WorkItemType')) {
+        workItemType = text(fields['System.WorkItemType'].newValue).trim();
+        pendingChange = true;
+      }
+      if (Object.hasOwn(fields, board.columnField)) {
+        recordedColumn = text(fields[board.columnField].newValue).trim();
+        pendingChange = true;
+      }
+    }
 
     const changedDate = text(fields['System.ChangedDate']?.newValue);
     const timestamp = changedDate ? new Date(changedDate) : null;
     if (!pendingChange || !timestamp || Number.isNaN(timestamp.getTime())) {
       return;
     }
-    snapshots.push({ workItemId, timestamp, seq, ...current });
+    const snapshot: RevisionSnapshot = { workItemId, timestamp, seq, ...current };
+    const boardColumn =
+      board && resolveBoardColumn(board, workItemType, current.state, recordedColumn);
+    if (boardColumn) {
+      snapshot.boardColumn = boardColumn;
+    }
+    snapshots.push(snapshot);
     pendingChange = false;
   });
 
@@ -310,6 +396,7 @@ export function toWorkItemRevisions(snapshots: readonly RevisionSnapshot[]): Wor
       state: s.state,
       reason: s.reason,
       assignedTo: s.assignedTo,
+      ...(s.boardColumn ? { boardColumn: s.boardColumn } : {}),
       sourceRowIndex: index,
     }));
 }

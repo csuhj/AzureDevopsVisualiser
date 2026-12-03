@@ -36,5 +36,11 @@ export interface WorkItemRevision {
   state: string;
   reason: string;
   assignedTo: string;
+  /**
+   * The Kanban board column the item was in, when the source knows it (the
+   * Azure DevOps loader does; CSV files don't). Lanes use it instead of the
+   * state when board columns are shown.
+   */
+  boardColumn?: string;
   sourceRowIndex: number;
 }

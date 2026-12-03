@@ -31,6 +31,33 @@ import { TimelineControlsComponent } from '../../timeline/components/timeline-co
         <app-timeline-controls />
         <app-assignee-filter />
         <app-sprint-filter />
+        @if (history.hasBoardColumns()) {
+          <div class="lane-mode" role="radiogroup" aria-label="Lanes">
+            Lanes:
+            <label>
+              <input
+                type="radio"
+                name="laneMode"
+                [checked]="history.laneMode() === 'boardColumns'"
+                (change)="history.laneMode.set('boardColumns')"
+              />
+              Board columns
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="laneMode"
+                [checked]="history.laneMode() === 'states'"
+                (change)="history.laneMode.set('states')"
+              />
+              States
+            </label>
+          </div>
+        } @else if (history.boardColumnsUnavailable(); as reason) {
+          <span class="lane-mode-note" [title]="reason">
+            Lanes show states: the board's columns couldn't be read.
+          </span>
+        }
         <button type="button" class="load-different" (click)="loadDifferentData()">
           Load different data
         </button>
@@ -74,6 +101,18 @@ import { TimelineControlsComponent } from '../../timeline/components/timeline-co
       }
       .load-different {
         margin: 6px 12px;
+      }
+      .lane-mode {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 6px 12px;
+        font-size: 12px;
+      }
+      .lane-mode-note {
+        margin: 6px 12px;
+        font-size: 12px;
+        opacity: 0.75;
       }
     `,
   ],

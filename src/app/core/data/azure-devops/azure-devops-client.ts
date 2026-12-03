@@ -1,5 +1,7 @@
 import {
   AzureDevOpsConnection,
+  BacklogConfiguration,
+  Board,
   ClassificationNode,
   ListResponse,
   WiqlResult,
@@ -29,6 +31,8 @@ export interface AzureDevOpsReader {
   queryWorkItemIds(wiql: string): Promise<number[]>;
   /** Full update history, oldest first, or null if the work item no longer exists (e.g. deleted). */
   getWorkItemUpdates(workItemId: number): Promise<WorkItemUpdate[] | null>;
+  /** The project default team's stories (requirements backlog) board. */
+  getRequirementBoard(): Promise<Board>;
 }
 
 const PAT_REJECTED_MESSAGE =
@@ -87,6 +91,28 @@ export class AzureDevOpsClient implements AzureDevOpsReader {
         return all;
       }
     }
+  }
+
+  async getRequirementBoard(): Promise<Board> {
+    // No team in the URL means the project's default team.
+    const config = await this.requestJson<BacklogConfiguration>(
+      `${this.projectUrl}/_apis/work/backlogconfiguration?api-version=${API_VERSION}`,
+      undefined,
+      { allowNotFound: true },
+    );
+    const backlogName = config?.requirementBacklog?.name;
+    if (!backlogName) {
+      throw new AzureDevOpsApiError("The project's default team has no stories backlog.");
+    }
+    // A board can be fetched by its backlog level name, e.g. "Stories".
+    const url =
+      `${this.projectUrl}/_apis/work/boards/${encodeURIComponent(backlogName)}` +
+      `?api-version=${API_VERSION}`;
+    const board = await this.requestJson<Board>(url, undefined, { allowNotFound: true });
+    if (!board) {
+      throw new AzureDevOpsApiError(`The default team's "${backlogName}" board wasn't found.`);
+    }
+    return board;
   }
 
   /** Returns null only for a 404 when `allowNotFound` is set. Retries throttling responses. */

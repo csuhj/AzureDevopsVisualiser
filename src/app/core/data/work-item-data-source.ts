@@ -17,6 +17,13 @@ export interface WorkItemLoadResult {
   range?: { start: Date; end: Date };
   /** Periods to mark on the scrubber, in time order. */
   timeboxes?: Timebox[];
+  /**
+   * The Kanban board's columns, in board order, when the source read them.
+   * Revisions then carry `boardColumn`, and lanes can show columns instead of states.
+   */
+  boardColumns?: string[];
+  /** Why board columns couldn't be read, when the source tried and failed. */
+  boardColumnsUnavailable?: string;
 }
 
 /**

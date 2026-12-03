@@ -86,6 +86,34 @@ describe('aggregateWorkItems', () => {
   it('throws NoRevisionsError when there are no revisions at all', () => {
     expect(() => aggregateWorkItems([])).toThrowError(NoRevisionsError);
   });
+
+  describe('with board columns', () => {
+    const boardColumns = ['New', 'Ready', 'In Development', 'For manual testing', 'Closed'];
+    const revisions = (): WorkItemRevision[] => [
+      rev({ workItemId: 1, timestamp: '2026-07-06T09:00:00', state: 'Active', boardColumn: 'Ready' }),
+      rev({ workItemId: 1, timestamp: '2026-07-07T09:00:00', state: 'Active', boardColumn: 'In Development' }),
+      rev({ workItemId: 1, timestamp: '2026-07-08T09:00:00', state: 'Fixed', boardColumn: 'For manual testing' }),
+      rev({ workItemId: 2, timestamp: '2026-07-06T09:00:00', state: 'Resolved', boardColumn: 'For manual testing' }),
+      rev({ workItemId: 2, timestamp: '2026-07-09T09:00:00', state: 'Removed' }),
+    ];
+
+    it('moves cards between columns, including columns that share a state', () => {
+      const [item1, item2] = aggregateWorkItems(revisions(), { boardColumns }).workItems;
+      expect(item1.timelineEvents.map((e) => e.toState)).toEqual(['Ready', 'In Development', 'For manual testing']);
+      // Removed has no column, so that lane is the state.
+      expect(item2.timelineEvents.map((e) => e.toState)).toEqual(['For manual testing', 'Removed']);
+    });
+
+    it('shows every column in board order, even empty ones, then lanes that are not columns', () => {
+      const { lanes } = aggregateWorkItems(revisions(), { boardColumns });
+      expect(lanes.map((l) => l.state)).toEqual([...boardColumns, 'Removed']);
+    });
+
+    it('uses states when no board columns are given', () => {
+      const [item1] = aggregateWorkItems(revisions()).workItems;
+      expect(item1.timelineEvents.map((e) => e.toState)).toEqual(['Active', 'Fixed']);
+    });
+  });
 });
 
 describe('deriveLanes', () => {

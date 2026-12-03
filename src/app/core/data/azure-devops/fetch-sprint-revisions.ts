@@ -2,6 +2,7 @@ import { WorkItemLoadResult } from '../work-item-data-source';
 import { AzureDevOpsReader } from './azure-devops-client';
 import { SprintIteration, WorkItemTypeScope } from './azure-devops.model';
 import {
+  BoardLayout,
   asOfInstants,
   buildWorkItemIdQuery,
   clipToWindow,
@@ -9,6 +10,7 @@ import {
   replayUpdates,
   sprintEndExclusive,
   sprintWindow,
+  toBoardLayout,
   toWorkItemRevisions,
 } from './azure-devops-revisions.util';
 
@@ -30,9 +32,12 @@ const HISTORY_CONCURRENCY = 6;
  *  1. WIQL queries (sampled through each sprint with ASOF) find the item IDs.
  *  2. Each item's update history is fetched (one small request per item).
  *  3. Updates are replayed into revisions and clipped to the window.
+ * Alongside step 1 the default team's board is read, so each revision gets
+ * its board column (cards' column moves are in the same update history).
  * Request count scales with the sprints' size, not the project's. The result
  * carries the window as the timeline range (so it extends past the last
- * change) and the sprints as timeboxes to draw on the scrubber.
+ * change), the sprints as timeboxes to draw on the scrubber, and the board's
+ * columns for the lanes.
  */
 export async function fetchSprintRevisions(
   reader: AzureDevOpsReader,
@@ -47,6 +52,7 @@ export async function fetchSprintRevisions(
   const window = sprintWindow(sprints, now, overrunDays);
 
   onProgress('Finding work items in the selected sprints…');
+  const boardRead = readBoardLayout(reader);
   const idLists = await mapWithConcurrency(asOfInstants(sprints, now), WIQL_CONCURRENCY, (asOf) =>
     reader.queryWorkItemIds(buildWorkItemIdQuery(paths, typeScope, asOf)),
   );
@@ -54,6 +60,7 @@ export async function fetchSprintRevisions(
   if (ids.length === 0) {
     throw new Error(noItemsMessage(typeScope));
   }
+  const { board, unavailable } = await boardRead;
 
   let fetched = 0;
   onProgress(`Fetching history: 0 / ${ids.length} work items`);
@@ -63,7 +70,7 @@ export async function fetchSprintRevisions(
     if (!updates) {
       return []; // deleted since
     }
-    const clipped = clipToWindow(replayUpdates(id, updates), window);
+    const clipped = clipToWindow(replayUpdates(id, updates, board), window);
     // Keep only items that were in a selected sprint while the sprints ran;
     // joining one during the overrun period doesn't count.
     const inSprint = clipped.some(
@@ -82,7 +89,25 @@ export async function fetchSprintRevisions(
     timeboxes: [...sprints]
       .sort((a, b) => a.start.getTime() - b.start.getTime())
       .map((s) => ({ label: s.name, start: s.start, end: sprintEndExclusive(s) })),
+    ...(board
+      ? { boardColumns: board.columns.map((c) => c.name) }
+      : { boardColumnsUnavailable: unavailable }),
   };
+}
+
+/**
+ * Board columns are an extra: if the board can't be read, lanes show states
+ * rather than the whole load failing. Never rejects.
+ */
+async function readBoardLayout(
+  reader: AzureDevOpsReader,
+): Promise<{ board?: BoardLayout; unavailable?: string }> {
+  try {
+    const board = toBoardLayout(await reader.getRequirementBoard());
+    return board ? { board } : { unavailable: "The default team's board has no columns." };
+  } catch (error) {
+    return { unavailable: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 function noItemsMessage(typeScope: WorkItemTypeScope): string {

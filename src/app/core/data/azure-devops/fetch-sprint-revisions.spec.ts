@@ -1,5 +1,6 @@
 import { AzureDevOpsReader } from './azure-devops-client';
 import {
+  Board,
   ClassificationNode,
   SprintIteration,
   WorkItemFieldChange,
@@ -27,7 +28,7 @@ function update(id: number, changedDate: string, fields: Record<string, unknown>
   return { id, rev: id, fields: deltas };
 }
 
-/** Fake reader: canned WIQL results keyed by whether the query has an ASOF clause, and canned histories. */
+/** Fake reader: canned WIQL results, histories and board (no board unless given one). */
 class FakeReader implements AzureDevOpsReader {
   readonly queries: string[] = [];
   readonly fetchedIds: number[] = [];
@@ -35,7 +36,15 @@ class FakeReader implements AzureDevOpsReader {
   constructor(
     private readonly idsForQuery: (wiql: string) => number[],
     private readonly histories: Record<number, WorkItemUpdate[] | null>,
+    private readonly board: Board | Error = new Error('Not found: no board.'),
   ) {}
+
+  async getRequirementBoard(): Promise<Board> {
+    if (this.board instanceof Error) {
+      throw this.board;
+    }
+    return this.board;
+  }
 
   getIterationTree(): Promise<ClassificationNode> {
     return Promise.reject(new Error('not used'));
@@ -161,6 +170,66 @@ describe('fetchSprintRevisions', () => {
       now,
     });
     expect(range?.end).toEqual(now);
+  });
+
+  it("gives each revision its board column and returns the board's columns", async () => {
+    const board: Board = {
+      name: 'Stories',
+      fields: { columnField: { referenceName: 'WEF_ABC_Kanban.Column' } },
+      columns: [
+        { name: 'New', stateMappings: { Bug: 'New' } },
+        { name: 'Ready', stateMappings: { Bug: 'Active' } },
+        { name: 'In Development', stateMappings: { Bug: 'Active' } },
+        { name: 'Closed', stateMappings: { Bug: 'Closed' } },
+      ],
+    };
+    const reader = new FakeReader(
+      () => [1],
+      {
+        1: [
+          update(1, at(7), {
+            'System.WorkItemType': 'Bug',
+            'System.State': 'Active',
+            'System.IterationPath': 'Proj\\Sprint 1',
+            'WEF_ABC_Kanban.Column': 'Ready',
+          }),
+          update(2, at(8), { 'WEF_ABC_Kanban.Column': 'In Development' }),
+        ],
+      },
+      board,
+    );
+
+    const result = await fetchSprintRevisions(reader, {
+      sprints: [SPRINT],
+      typeScope: 'all',
+      overrunDays: 0,
+      now: NOW,
+    });
+
+    expect(result.boardColumns).toEqual(['New', 'Ready', 'In Development', 'Closed']);
+    expect(result.boardColumnsUnavailable).toBeUndefined();
+    expect(result.revisions.map((r) => [r.state, r.boardColumn])).toEqual([
+      ['Active', 'Ready'],
+      ['Active', 'In Development'],
+    ]);
+  });
+
+  it("still loads, with states, when the board can't be read", async () => {
+    const reader = new FakeReader(() => [1], {
+      1: [update(1, at(7), { 'System.State': 'New', 'System.IterationPath': 'Proj\\Sprint 1' })],
+    });
+
+    const result = await fetchSprintRevisions(reader, {
+      sprints: [SPRINT],
+      typeScope: 'all',
+      overrunDays: 0,
+      now: NOW,
+    });
+
+    expect(result.revisions.length).toBe(1);
+    expect(result.boardColumns).toBeUndefined();
+    expect(result.boardColumnsUnavailable).toBe('Not found: no board.');
+    expect(Object.keys(result.revisions[0])).not.toContain('boardColumn');
   });
 
   it('explains when no work items match', async () => {

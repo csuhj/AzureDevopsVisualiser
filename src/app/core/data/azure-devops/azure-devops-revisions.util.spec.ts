@@ -1,6 +1,7 @@
 import { UNASSIGNED_LABEL } from '../models/work-item-revision.model';
-import { ClassificationNode, SprintIteration, WorkItemUpdate } from './azure-devops.model';
+import { Board, ClassificationNode, SprintIteration, WorkItemUpdate } from './azure-devops.model';
 import {
+  BoardLayout,
   RevisionSnapshot,
   asOfInstants,
   buildWorkItemIdQuery,
@@ -9,9 +10,29 @@ import {
   isUnderAnyPath,
   normalizeOrganizationUrl,
   replayUpdates,
+  resolveBoardColumn,
   sprintWindow,
+  toBoardLayout,
   toWorkItemRevisions,
 } from './azure-devops-revisions.util';
+
+/** "Ready" and "In Development" share Active; "For manual testing" holds Resolved stories and Fixed bugs. */
+const BOARD: Board = {
+  name: 'Stories',
+  fields: { columnField: { referenceName: 'WEF_ABC_Kanban.Column' } },
+  columns: [
+    { name: 'New', columnType: 'incoming', stateMappings: { 'User Story': 'New', Bug: 'New' } },
+    { name: 'Ready', stateMappings: { 'User Story': 'Active', Bug: 'Active' } },
+    { name: 'In Development', stateMappings: { 'User Story': 'Active', Bug: 'Active' } },
+    { name: 'For manual testing', stateMappings: { 'User Story': 'Resolved', Bug: 'Fixed' } },
+    {
+      name: 'Closed',
+      columnType: 'outgoing',
+      stateMappings: { 'User Story': 'Closed', Bug: 'Closed' },
+    },
+  ],
+};
+const LAYOUT = toBoardLayout(BOARD) as BoardLayout;
 
 function sprint(path: string, start: Date, finish: Date): SprintIteration {
   const name = path.split('\\').pop() ?? path;
@@ -308,6 +329,107 @@ describe('replayUpdates', () => {
   });
 });
 
+describe('toBoardLayout', () => {
+  it("keeps the columns in board order and reads the team's own column field", () => {
+    expect(LAYOUT.columnField).toBe('WEF_ABC_Kanban.Column');
+    expect(LAYOUT.columns.map((c) => c.name)).toEqual([
+      'New',
+      'Ready',
+      'In Development',
+      'For manual testing',
+      'Closed',
+    ]);
+    expect(LAYOUT.columns[3].states.get('bug')).toBe('fixed');
+  });
+
+  it('falls back to System.BoardColumn, and gives null for a board with no columns', () => {
+    expect(toBoardLayout({ ...BOARD, fields: undefined })?.columnField).toBe('System.BoardColumn');
+    expect(toBoardLayout({ name: 'Stories', columns: [] })).toBeNull();
+  });
+});
+
+describe('resolveBoardColumn', () => {
+  it('uses the recorded column, telling apart columns that share a state', () => {
+    expect(resolveBoardColumn(LAYOUT, 'User Story', 'Active', 'Ready')).toBe('Ready');
+    expect(resolveBoardColumn(LAYOUT, 'User Story', 'Active', 'In Development')).toBe(
+      'In Development',
+    );
+  });
+
+  it("maps the state to its first column when there's no usable recorded column", () => {
+    // Not on the board yet.
+    expect(resolveBoardColumn(LAYOUT, 'User Story', 'Active', '')).toBe('Ready');
+    // A column since renamed or removed.
+    expect(resolveBoardColumn(LAYOUT, 'Bug', 'Fixed', 'Testing')).toBe('For manual testing');
+    // A recorded column that no longer matches the state.
+    expect(resolveBoardColumn(LAYOUT, 'User Story', 'Resolved', 'In Development')).toBe(
+      'For manual testing',
+    );
+  });
+
+  it('matches types, states and column names case-insensitively, returning the board spelling', () => {
+    expect(resolveBoardColumn(LAYOUT, 'user story', 'resolved', '')).toBe('For manual testing');
+    expect(resolveBoardColumn(LAYOUT, 'Bug', 'Active', 'in development')).toBe('In Development');
+  });
+
+  it('gives undefined for a state no column holds', () => {
+    expect(resolveBoardColumn(LAYOUT, 'User Story', 'Removed', 'In Development')).toBeUndefined();
+  });
+});
+
+describe('replayUpdates with a board', () => {
+  const at = (day: number, hour = 9) => new Date(2026, 6, day, hour).toISOString();
+  const updates: WorkItemUpdate[] = [
+    {
+      id: 1,
+      fields: {
+        'System.WorkItemType': { newValue: 'Bug' },
+        'System.State': { newValue: 'New' },
+        'System.ChangedDate': { newValue: at(1) },
+      },
+    },
+    {
+      id: 2,
+      fields: {
+        'System.State': { newValue: 'Active' },
+        'WEF_ABC_Kanban.Column': { newValue: 'Ready' },
+        'System.ChangedDate': { newValue: at(2) },
+      },
+    },
+    // A drag between two columns that share Active: no state change.
+    {
+      id: 3,
+      fields: {
+        'WEF_ABC_Kanban.Column': { newValue: 'In Development' },
+        'System.ChangedDate': { newValue: at(3) },
+      },
+    },
+    {
+      id: 4,
+      fields: {
+        'System.State': { newValue: 'Fixed' },
+        'WEF_ABC_Kanban.Column': { newValue: 'For manual testing' },
+        'System.ChangedDate': { newValue: at(4) },
+      },
+    },
+  ];
+
+  it("records each snapshot's column, including moves that don't change the state", () => {
+    expect(replayUpdates(1, updates, LAYOUT).map((s) => [s.state, s.boardColumn])).toEqual([
+      ['New', 'New'],
+      ['Active', 'Ready'],
+      ['Active', 'In Development'],
+      ['Fixed', 'For manual testing'],
+    ]);
+  });
+
+  it('ignores the column field without a board', () => {
+    const snapshots = replayUpdates(1, updates);
+    expect(snapshots.map((s) => s.state)).toEqual(['New', 'Active', 'Fixed']);
+    expect(snapshots.some((s) => 'boardColumn' in s)).toBeFalse();
+  });
+});
+
 describe('clipToWindow', () => {
   const window = { start: new Date(2026, 6, 6), end: new Date(2026, 6, 17, 23, 59) };
 
@@ -347,5 +469,15 @@ describe('toWorkItemRevisions', () => {
       [2, 'Active', 2],
     ]);
     expect(Object.keys(revisions[0])).not.toContain('seq');
+  });
+
+  it('carries the board column through only when there is one', () => {
+    const t = new Date(2026, 6, 6);
+    const [withColumn, without] = toWorkItemRevisions([
+      { ...snapshot(0, t, 'Active'), boardColumn: 'Ready' },
+      { ...snapshot(1, t, 'Removed') },
+    ]);
+    expect(withColumn.boardColumn).toBe('Ready');
+    expect(Object.keys(without)).not.toContain('boardColumn');
   });
 });
