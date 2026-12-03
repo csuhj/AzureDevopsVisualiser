@@ -1,5 +1,9 @@
 import { Injectable, signal } from '@angular/core';
-import { WorkItemDataSource, WorkItemLoadResult } from '../work-item-data-source';
+import {
+  LoadedDataSummary,
+  WorkItemDataSource,
+  WorkItemLoadResult,
+} from '../work-item-data-source';
 import { AzureDevOpsClient } from './azure-devops-client';
 import { AzureDevOpsConnection, SprintIteration, WorkItemTypeScope } from './azure-devops.model';
 import { flattenIterations, workItemUrlPrefix } from './azure-devops-revisions.util';
@@ -11,6 +15,31 @@ export interface AzureDevOpsLoadRequest {
   typeScope: WorkItemTypeScope;
   /** Days after the last sprint's end to keep showing, for work that finishes late. */
   overrunDays: number;
+}
+
+/**
+ * Describes a sprint load for the line above the board: the chosen sprints
+ * (by their path below the project, as in the picker, oldest first), then the
+ * project and the options that shape what's shown.
+ */
+export function sprintLoadSummary(
+  request: Omit<AzureDevOpsLoadRequest, 'connection'> & { project: string },
+): LoadedDataSummary {
+  const { project, sprints, typeScope, overrunDays } = request;
+  const ordered = [...sprints].sort((a, b) => a.start.getTime() - b.start.getTime());
+  const details = [
+    project.trim(),
+    typeScope === 'storiesAndBugs' ? 'stories and bugs' : 'all work item types',
+  ];
+  if (overrunDays > 0) {
+    const days = overrunDays === 1 ? '1 day' : `${overrunDays} days`;
+    details.push(`+${days} after the ${sprints.length === 1 ? 'sprint' : 'last sprint'}`);
+  }
+  return {
+    source: 'Azure DevOps',
+    label: ordered.map((sprint) => sprint.label).join(', '),
+    details,
+  };
 }
 
 /**
@@ -49,7 +78,16 @@ export class AzureDevOpsApiWorkItemDataSource implements WorkItemDataSource {
         (message) => this.progress.set(message),
       );
       const projectUrl = `${connection.organizationUrl}/${encodeURIComponent(connection.project.trim())}`;
-      return { ...result, workItemUrlPrefix: workItemUrlPrefix(projectUrl) };
+      return {
+        ...result,
+        workItemUrlPrefix: workItemUrlPrefix(projectUrl),
+        summary: sprintLoadSummary({
+          project: connection.project,
+          sprints,
+          typeScope,
+          overrunDays,
+        }),
+      };
     } finally {
       this.progress.set(null);
     }

@@ -83,6 +83,7 @@ No data is bundled with the app. When nothing is loaded, the page offers two way
 ## Layout
 
 - The timeline controls and both filters are pinned in a fixed header area at the top of the page.
+- The header's first row says what's loaded, with the **Load different data** button beside it. For a live load: the chosen sprints (as named in the sprint picker, oldest first), the project, the work item types, any overrun days and the timeline's date span. For a CSV file: the file name and the date span. The iteration filter lists every sprint the loaded items were in, which can be more than were chosen, so this row is where to check what was actually loaded.
 - The swimlane board scrolls independently beneath that header (horizontally to pan across lanes, vertically if a lane has more cards than fit on screen) — panning the board never scrolls the controls out of view.
 
 ## Non-goals for v1

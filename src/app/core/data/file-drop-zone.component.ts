@@ -177,7 +177,10 @@ export class FileDropZoneComponent {
 
   private async loadFile(file: File): Promise<void> {
     const text = await file.text();
-    this.dataSource.provideFileText(text, this.linkPrefix().prefix);
+    this.dataSource.provideFileText(text, {
+      fileName: file.name,
+      workItemUrlPrefix: this.linkPrefix().prefix,
+    });
     await this.history.load(this.dataSource);
   }
 }

@@ -8,6 +8,16 @@ export interface Timebox {
   end: Date;
 }
 
+/** What was loaded, for the line above the board that says what's being shown. */
+export interface LoadedDataSummary {
+  /** Where the data came from, e.g. `Azure DevOps` or `CSV file`. */
+  source: string;
+  /** What was loaded, e.g. the chosen sprints or the file name. */
+  label: string;
+  /** Qualifiers worth showing alongside, e.g. the project and load options. */
+  details?: string[];
+}
+
 export interface WorkItemLoadResult {
   revisions: WorkItemRevision[];
   /**
@@ -30,6 +40,7 @@ export interface WorkItemLoadResult {
    * there when it's given.
    */
   workItemUrlPrefix?: string;
+  summary?: LoadedDataSummary;
 }
 
 /**

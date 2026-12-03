@@ -6,6 +6,7 @@ import { AssigneeFilterService } from '../../core/filters/assignee-filter.servic
 import { SprintFilterComponent } from '../../core/filters/sprint-filter.component';
 import { SprintFilterService } from '../../core/filters/sprint-filter.service';
 import { WorkItemHistoryService } from '../../core/data/work-item-history.service';
+import { DataSourceSummaryComponent } from './data-source-summary.component';
 import { SwimlaneBoardComponent } from '../../timeline/components/swimlane-board.component';
 import { TimelineControlsComponent } from '../../timeline/components/timeline-controls.component';
 
@@ -15,6 +16,7 @@ import { TimelineControlsComponent } from '../../timeline/components/timeline-co
   imports: [
     AssigneeFilterComponent,
     AzureDevOpsConnectionComponent,
+    DataSourceSummaryComponent,
     SprintFilterComponent,
     FileDropZoneComponent,
     SwimlaneBoardComponent,
@@ -28,6 +30,12 @@ import { TimelineControlsComponent } from '../../timeline/components/timeline-co
       </div>
     } @else {
       <div class="page-header">
+        <div class="data-source-row">
+          <app-data-source-summary />
+          <button type="button" class="load-different" (click)="loadDifferentData()">
+            Load different data
+          </button>
+        </div>
         <app-timeline-controls />
         <app-assignee-filter />
         <app-sprint-filter />
@@ -58,9 +66,6 @@ import { TimelineControlsComponent } from '../../timeline/components/timeline-co
             Lanes show states: the board's columns couldn't be read.
           </span>
         }
-        <button type="button" class="load-different" (click)="loadDifferentData()">
-          Load different data
-        </button>
       </div>
       <app-swimlane-board class="page-board" />
     }
@@ -99,8 +104,13 @@ import { TimelineControlsComponent } from '../../timeline/components/timeline-co
         flex: 1 1 auto;
         min-height: 0;
       }
-      .load-different {
-        margin: 6px 12px;
+      .data-source-row {
+        flex: 1 1 100%;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 16px;
+        padding: 8px 12px 0;
       }
       .lane-mode {
         display: flex;

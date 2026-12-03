@@ -3,7 +3,12 @@ import { LaneDefinition } from './models/lane-definition.model';
 import { StateChangeEvent } from './models/state-change-event.model';
 import { WorkItem } from './models/work-item.model';
 import { WorkItemRevision } from './models/work-item-revision.model';
-import { Timebox, WorkItemDataSource, WorkItemLoadResult } from './work-item-data-source';
+import {
+  LoadedDataSummary,
+  Timebox,
+  WorkItemDataSource,
+  WorkItemLoadResult,
+} from './work-item-data-source';
 import { aggregateWorkItems } from './work-item-aggregation.util';
 
 /** What the swimlanes represent: the board's columns, or the work items' states. */
@@ -60,6 +65,8 @@ export class WorkItemHistoryService {
   readonly timeboxes = signal<Timebox[]>([]);
   /** Null when the source can't link cards to Azure DevOps (e.g. a CSV file with no project link). */
   readonly workItemUrlPrefix = signal<string | null>(null);
+  /** What's loaded (the chosen sprints, or the file), for display; null if the source didn't say. */
+  readonly summary = signal<LoadedDataSummary | null>(null);
   readonly assignees = computed<string[]>(() => this.aggregation().assignees);
   readonly sprints = computed<string[]>(() => this.aggregation().sprints);
 
@@ -74,6 +81,7 @@ export class WorkItemHistoryService {
       this.boardColumns.set(result.boardColumns ?? []);
       this.boardColumnsUnavailable.set(result.boardColumnsUnavailable ?? null);
       this.workItemUrlPrefix.set(result.workItemUrlPrefix ?? null);
+      this.summary.set(result.summary ?? null);
       this.rawRevisions.set(result.revisions);
       this.isLoaded.set(true);
     } catch (error) {
@@ -91,6 +99,7 @@ export class WorkItemHistoryService {
     this.boardColumns.set([]);
     this.boardColumnsUnavailable.set(null);
     this.workItemUrlPrefix.set(null);
+    this.summary.set(null);
     this.isLoaded.set(false);
     this.loadError.set(null);
   }
