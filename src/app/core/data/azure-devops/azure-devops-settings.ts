@@ -30,7 +30,10 @@ export function clampOverrunDays(value: unknown): number {
 const SETTINGS_KEY = 'adoVisualiser.connection';
 /** What the user typed for linking CSV cards to Azure DevOps (a project link), kept as typed. */
 const CSV_LINK_KEY = 'adoVisualiser.csvProjectLink';
-/** The PAT lives in sessionStorage only: it's dropped when the tab closes. */
+/**
+ * The PAT lives in sessionStorage, so it's dropped when the tab closes. Only
+ * if the user ticks "Remember" is it also kept in localStorage, under the same key.
+ */
 const PAT_KEY = 'adoVisualiser.pat';
 
 const DEFAULT_SETTINGS: SavedConnectionSettings = {
@@ -100,26 +103,66 @@ export function saveCsvProjectLink(link: string): void {
   }
 }
 
+/** This tab's PAT, else the remembered one. */
 export function loadPat(): string {
   try {
-    return sessionStorage.getItem(PAT_KEY) ?? '';
+    return sessionStorage.getItem(PAT_KEY) ?? localStorage.getItem(PAT_KEY) ?? '';
   } catch {
     return '';
   }
 }
 
-export function savePat(pat: string): void {
+/** Whether a PAT is remembered in this browser (the "Remember" tickbox starts from this). */
+export function isPatRemembered(): boolean {
+  try {
+    return localStorage.getItem(PAT_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps the PAT for this tab and, only if `remember`, in this browser too. */
+export function savePat(pat: string, remember: boolean): void {
   try {
     sessionStorage.setItem(PAT_KEY, pat);
   } catch {
     // As above.
   }
-}
-
-export function clearPat(): void {
   try {
-    sessionStorage.removeItem(PAT_KEY);
+    if (remember) {
+      localStorage.setItem(PAT_KEY, pat);
+    } else {
+      localStorage.removeItem(PAT_KEY);
+    }
   } catch {
     // As above.
+  }
+}
+
+/**
+ * The "Remember" tickbox changed: remember the PAT in use now, or stop
+ * remembering it at once (keeping it for this tab only).
+ */
+export function setPatRemembered(remember: boolean): void {
+  const pat = loadPat();
+  if (pat) {
+    savePat(pat, remember);
+    return;
+  }
+  try {
+    localStorage.removeItem(PAT_KEY);
+  } catch {
+    // As above.
+  }
+}
+
+/** Forgets the PAT everywhere: this tab and, if it was remembered, this browser. */
+export function clearPat(): void {
+  for (const storage of [() => sessionStorage, () => localStorage]) {
+    try {
+      storage().removeItem(PAT_KEY);
+    } catch {
+      // As above; still try the other.
+    }
   }
 }

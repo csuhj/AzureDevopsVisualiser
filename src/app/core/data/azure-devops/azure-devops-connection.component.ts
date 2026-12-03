@@ -14,11 +14,14 @@ import {
   MAX_OVERRUN_DAYS,
   clampOverrunDays,
   clearPat,
+  isPatRemembered,
   loadConnectionSettings,
   loadPat,
   saveConnectionSettings,
   savePat,
+  setPatRemembered,
 } from './azure-devops-settings';
+import { PatHelpComponent } from './pat-help.component';
 
 /**
  * Entry point for the live data source: organisation, project and PAT, then
@@ -28,7 +31,7 @@ import {
 @Component({
   selector: 'app-azure-devops-connection',
   standalone: true,
-  imports: [DatePipe],
+  imports: [DatePipe, PatHelpComponent],
   template: `
     <section class="panel" aria-labelledby="ado-heading">
       <h2 id="ado-heading">Connect to Azure DevOps</h2>
@@ -63,10 +66,31 @@ import {
             (input)="pat.set(inputValue($event))"
           />
         </label>
+        <label class="remember">
+          <input
+            type="checkbox"
+            name="rememberPat"
+            [checked]="rememberPat()"
+            (change)="setRememberPat(checkedValue($event))"
+          />
+          Remember the token in this browser
+        </label>
         <p class="note">
-          Needs the <strong>Work Items (Read)</strong> scope. Kept in this tab's session storage and
-          sent only to Azure DevOps.
+          Needs the <strong>Work Items (Read)</strong> scope.
+          @if (rememberPat()) {
+            Saved in this browser's local storage until you select <strong>Forget PAT</strong>, so
+            anyone using this browser profile could read it. Sent only to Azure DevOps.
+          } @else {
+            Kept in this tab's session storage until the tab closes, and sent only to Azure DevOps.
+          }
         </p>
+        <app-pat-help
+          [organization]="organization()"
+          [(pat)]="pat"
+          [remember]="rememberPat()"
+          (rememberChange)="setRememberPat($event)"
+          (tokenConfirmed)="onTokenConfirmed()"
+        />
         <div class="actions">
           <button type="submit" [disabled]="!canConnect() || busy()">Load sprints</button>
           @if (pat()) {
@@ -156,6 +180,9 @@ import {
         margin-bottom: 10px;
         font-size: 13px;
       }
+      form > label.remember {
+        margin: -4px 0 6px;
+      }
       input[type='text'],
       input[type='password'] {
         display: block;
@@ -224,6 +251,8 @@ export class AzureDevOpsConnectionComponent {
   readonly organization = signal(this.saved.organization);
   readonly project = signal(this.saved.project);
   readonly pat = signal(loadPat());
+  /** Keep the PAT in localStorage as well as this tab's session. Off unless the user ticks it. */
+  readonly rememberPat = signal(isPatRemembered());
   readonly typeScope = signal<WorkItemTypeScope>(this.saved.typeScope);
   readonly overrunDays = signal(this.saved.overrunDays);
   readonly maxOverrunDays = MAX_OVERRUN_DAYS;
@@ -267,7 +296,7 @@ export class AzureDevOpsConnectionComponent {
   });
 
   constructor() {
-    // Returning within the same tab session (PAT still held): go straight to the sprint list.
+    // Returning within the same tab session, or with a remembered PAT: go straight to the sprint list.
     if (this.canConnect()) {
       void this.listSprints();
     }
@@ -275,6 +304,16 @@ export class AzureDevOpsConnectionComponent {
 
   inputValue(event: Event): string {
     return (event.target as HTMLInputElement).value;
+  }
+
+  checkedValue(event: Event): boolean {
+    return (event.target as HTMLInputElement).checked;
+  }
+
+  /** From either "Remember" tickbox (form or help dialog); unticking forgets the stored copy at once. */
+  setRememberPat(remember: boolean): void {
+    this.rememberPat.set(remember);
+    setPatRemembered(remember);
   }
 
   /** Org/project edits make any listed sprints stale. */
@@ -290,9 +329,18 @@ export class AzureDevOpsConnectionComponent {
     }
   }
 
+  /** From the PAT help dialog: go on to list sprints if the rest of the form is filled in. */
+  onTokenConfirmed(): void {
+    if (this.canConnect() && !this.busy()) {
+      void this.listSprints();
+    }
+  }
+
+  /** Forgets the PAT everywhere, and goes back to not remembering the next one. */
   forgetPat(): void {
     clearPat();
     this.pat.set('');
+    this.rememberPat.set(false);
   }
 
   toggleSprint(path: string): void {
@@ -390,7 +438,7 @@ export class AzureDevOpsConnectionComponent {
   }
 
   private persist(connection: AzureDevOpsConnection): void {
-    savePat(connection.pat);
+    savePat(connection.pat, this.rememberPat());
     saveConnectionSettings({
       organization: this.organization().trim(),
       project: connection.project,

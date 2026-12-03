@@ -110,6 +110,19 @@ export function projectBaseUrl(input: string): string {
   return [url.origin, ...beforeRoutes].join('/'); // collection path[/project]
 }
 
+/**
+ * The signed-in user's Personal access tokens page for the organisation the
+ * user typed, or null until it's a usable organisation name or URL.
+ */
+export function personalAccessTokensUrl(organization: string): string | null {
+  try {
+    const base = normalizeOrganizationUrl(organization);
+    return base ? `${base}/_usersSettings/tokens` : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What a work item's ID is appended to for its page in Azure DevOps. */
 export function workItemUrlPrefix(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, '')}/_workitems/edit/`;

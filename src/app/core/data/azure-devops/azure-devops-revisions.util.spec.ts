@@ -9,6 +9,7 @@ import {
   flattenIterations,
   isUnderAnyPath,
   normalizeOrganizationUrl,
+  personalAccessTokensUrl,
   projectBaseUrl,
   replayUpdates,
   resolveBoardColumn,
@@ -116,6 +117,25 @@ describe('projectBaseUrl', () => {
     expect(projectBaseUrl('  ')).toBe('');
     expect(() => projectBaseUrl('https://dev.azure.com/')).toThrowError(/needs the organisation/);
     expect(() => projectBaseUrl('http://[bad/x')).toThrowError(/isn't a valid/);
+  });
+});
+
+describe('personalAccessTokensUrl', () => {
+  it("links to the user's tokens page in the organisation", () => {
+    expect(personalAccessTokensUrl('my-org')).toBe(
+      'https://dev.azure.com/my-org/_usersSettings/tokens',
+    );
+    expect(personalAccessTokensUrl('https://dev.azure.com/my-org/Proj/_boards')).toBe(
+      'https://dev.azure.com/my-org/_usersSettings/tokens',
+    );
+    expect(personalAccessTokensUrl('https://my-org.visualstudio.com')).toBe(
+      'https://my-org.visualstudio.com/_usersSettings/tokens',
+    );
+  });
+
+  it('is null until the organisation is usable', () => {
+    expect(personalAccessTokensUrl('')).toBeNull();
+    expect(personalAccessTokensUrl('https://dev.azure.com/')).toBeNull();
   });
 });
 
