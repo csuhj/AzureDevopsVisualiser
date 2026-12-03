@@ -14,11 +14,11 @@ export const NORMAL_DIMENSIONS: BoardDimensions = {
   lanePadding: 8,
 };
 
-/** Tiny, detail-free boxes so all lanes fit on screen at once — a density/count view. */
+/** Small, detail-free boxes so all lanes fit on screen at once — a density/count view. */
 export const COMPACT_DIMENSIONS: BoardDimensions = {
-  boxWidth: 8,
-  boxHeight: 8,
-  boxGap: 2,
+  boxWidth: 16,
+  boxHeight: 16,
+  boxGap: 3,
   laneHeaderHeight: 16,
   lanePadding: 4,
 };
@@ -46,4 +46,38 @@ export function cellX(
 
 export function cellY(row: number, dims: BoardDimensions): number {
   return dims.laneHeaderHeight + dims.lanePadding + row * (dims.boxHeight + dims.boxGap);
+}
+
+export const TOOLTIP_WIDTH = 260;
+const TOOLTIP_OFFSET = 6;
+/** Rough height of a tooltip with a two-line title; below this much room it opens upwards. */
+const TOOLTIP_HEIGHT_ESTIMATE = 90;
+
+/** The part of the board currently scrolled into view, in board coordinates. */
+export interface VisibleArea {
+  left: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Where a box's tooltip goes, keeping it inside the visible part of the
+ * board: beside the box on its right, or on its left when the right would run
+ * out of view; top-aligned with the box, or (`above`) bottom-aligned with it
+ * when there isn't room below. With `above`, `y` is the box's bottom edge and
+ * the tooltip is drawn upwards from it.
+ */
+export function tooltipPosition(
+  boxX: number,
+  boxY: number,
+  dims: BoardDimensions,
+  visible: VisibleArea,
+): { x: number; y: number; above: boolean } {
+  const right = boxX + dims.boxWidth + TOOLTIP_OFFSET;
+  const x =
+    right + TOOLTIP_WIDTH <= visible.right
+      ? right
+      : Math.max(visible.left, boxX - TOOLTIP_OFFSET - TOOLTIP_WIDTH);
+  const above = boxY + TOOLTIP_HEIGHT_ESTIMATE > visible.bottom;
+  return { x, y: above ? boxY + dims.boxHeight : boxY, above };
 }

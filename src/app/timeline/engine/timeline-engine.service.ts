@@ -42,7 +42,7 @@ export class TimelineEngineService {
   readonly columnsPerLane = signal(8);
 
   readonly compactMode = signal(false);
-  readonly compactColumnsPerLane = signal(12);
+  readonly compactColumnsPerLane = signal(6);
 
   /** The column count actually used for packing/rendering, given the current mode. */
   readonly activeColumnsPerLane = computed(() =>

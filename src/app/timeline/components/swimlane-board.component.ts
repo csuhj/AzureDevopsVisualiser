@@ -1,14 +1,25 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { toAssigneeDisplayLabel } from '../../core/data/models/work-item-revision.model';
 import { WorkItemHistoryService } from '../../core/data/work-item-history.service';
 import { formatDuration } from '../duration-format.util';
 import { TimelineEngineService } from '../engine/timeline-engine.service';
-import { cellX, cellY, dimensionsFor, laneWidthPx, laneX } from '../layout-constants';
+import {
+  TOOLTIP_WIDTH,
+  VisibleArea,
+  cellX,
+  cellY,
+  dimensionsFor,
+  laneWidthPx,
+  laneX,
+  tooltipPosition,
+} from '../layout-constants';
 import { WorkItemBoxComponent } from './work-item-box.component';
 
 interface BoardCell {
   itemId: number;
   x: number;
   y: number;
+  lane: string;
   title: string;
   assignedTo: string;
   durationLabel: string;
@@ -20,7 +31,7 @@ interface BoardCell {
   standalone: true,
   imports: [WorkItemBoxComponent],
   template: `
-    <div class="board-viewport">
+    <div #viewport class="board-viewport" (scroll)="measureVisibleArea()">
       <div class="board" [style.width.px]="boardWidth()">
         @for (lane of lanes(); track lane.state; let i = $index) {
           <div
@@ -29,6 +40,7 @@ interface BoardCell {
             [style.left.px]="laneXFor(i)"
             [style.width.px]="laneWidthPxValue()"
             [style.height.px]="dims().laneHeaderHeight"
+            [title]="lane.state"
           >
             {{ lane.state }} ({{ laneCounts().get(lane.state) ?? 0 }} cards)
           </div>
@@ -53,7 +65,23 @@ interface BoardCell {
             [justChanged]="cell.justChanged"
             [suppressTransition]="isDragging()"
             [compact]="compact()"
+            (hoverChange)="onBoxHover(cell.itemId, $event)"
           />
+        }
+
+        @if (tooltip(); as tip) {
+          <div
+            class="box-tooltip"
+            [class.above]="tip.above"
+            role="tooltip"
+            [style.left.px]="tip.x"
+            [style.top.px]="tip.y"
+            [style.width.px]="tooltipWidth"
+          >
+            <div class="tip-title">{{ tip.cell.title }}</div>
+            <div>#{{ tip.cell.itemId }} · {{ tip.cell.assignedTo }}</div>
+            <div class="tip-lane">In {{ tip.cell.lane }} for {{ tip.cell.durationLabel }}</div>
+          </div>
         }
       </div>
     </div>
@@ -90,6 +118,29 @@ interface BoardCell {
         padding: 1px 3px;
         font-size: 9px;
       }
+      .box-tooltip {
+        position: absolute;
+        z-index: 10;
+        box-sizing: border-box;
+        padding: 6px 8px;
+        border-radius: 4px;
+        background: #11161f;
+        color: #e8ecf3;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+        font-size: 12px;
+        line-height: 1.4;
+        pointer-events: none;
+      }
+      .box-tooltip.above {
+        transform: translateY(-100%);
+      }
+      .tip-title {
+        font-weight: 600;
+      }
+      .tip-lane {
+        opacity: 0.75;
+      }
       .lane-band {
         position: absolute;
         bottom: 0;
@@ -109,6 +160,13 @@ export class SwimlaneBoardComponent {
   readonly compact = this.engine.compactMode;
 
   readonly dims = computed(() => dimensionsFor(this.compact()));
+  readonly tooltipWidth = TOOLTIP_WIDTH;
+
+  /** The item under the pointer, whose details show in a tooltip beside its box. */
+  private readonly hoveredItemId = signal<number | null>(null);
+  private readonly viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
+  /** Measured on hover (and scroll), so the tooltip can stay in view. */
+  private readonly visibleArea = signal<VisibleArea>({ left: 0, right: 0, bottom: 0 });
 
   readonly laneCounts = computed<ReadonlyMap<string, number>>(() => {
     const layout = this.engine.laneLayout();
@@ -158,8 +216,9 @@ export class SwimlaneBoardComponent {
           itemId: cell.itemId,
           x: cellX(index, cell.col, columns, dims),
           y: cellY(cell.row, dims),
+          lane: laneState,
           title: titleById.get(cell.itemId) ?? '',
-          assignedTo: itemSnapshot?.assignedTo ?? '',
+          assignedTo: toAssigneeDisplayLabel(itemSnapshot?.assignedTo ?? ''),
           durationLabel: formatDuration(position - (itemSnapshot?.sinceMs ?? position)),
           justChanged: changed.has(cell.itemId),
         });
@@ -167,4 +226,47 @@ export class SwimlaneBoardComponent {
     }
     return result;
   });
+
+  /**
+   * Follows the hovered box (so it moves with it during playback) and shows
+   * live values, e.g. the time in lane keeps counting.
+   */
+  readonly tooltip = computed(() => {
+    const id = this.hoveredItemId();
+    const cell = id === null ? undefined : this.flatCells().find((c) => c.itemId === id);
+    if (!cell) {
+      return null;
+    }
+    return { cell, ...tooltipPosition(cell.x, cell.y, this.dims(), this.visibleArea()) };
+  });
+
+  constructor() {
+    // A box removed from the board (filtered out, or scrubbed to before it existed)
+    // never reports the pointer leaving, so forget it rather than show its tooltip
+    // again unprompted if it comes back.
+    effect(() => {
+      const id = this.hoveredItemId();
+      if (id !== null && !this.flatCells().some((c) => c.itemId === id)) {
+        this.hoveredItemId.set(null);
+      }
+    });
+  }
+
+  onBoxHover(itemId: number, hovering: boolean): void {
+    if (hovering) {
+      this.measureVisibleArea();
+      this.hoveredItemId.set(itemId);
+    } else if (this.hoveredItemId() === itemId) {
+      this.hoveredItemId.set(null);
+    }
+  }
+
+  measureVisibleArea(): void {
+    const el = this.viewport().nativeElement;
+    this.visibleArea.set({
+      left: el.scrollLeft,
+      right: el.scrollLeft + el.clientWidth,
+      bottom: el.scrollTop + el.clientHeight,
+    });
+  }
 }

@@ -45,13 +45,15 @@ No data is bundled with the app. When nothing is loaded, the page offers two way
 
 - Each visible work item (in normal mode) is a box/card showing: ID, title (truncated), current assignee, and how long it's been sitting in its current lane, formatted as `HH:MM`, or `D days HH:MM` once the stay reaches 24 hours or more (e.g. `(14 days 03:30)`) — seconds aren't shown.
 - Boxes within a lane are ordered **oldest-first by time since entering that lane** (i.e. descending age), not by work item ID. This is stable in the sense that matters: for any two items that both remain in the same lane, their relative order never changes purely from time passing — order only shifts when an item's own state actually changes (exactly when it should move) or when compaction closes a gap after another item leaves.
-- Clicking/hovering a box for full detail (revision history, reasons) is **not** in v1 scope — a natural future extension.
+- Hovering over a box (in either mode) shows a tooltip beside it with the full title, ID, assignee, lane and time in lane. It follows the box and keeps counting during playback, and flips to the box's left near the board's right edge. Unassigned items show as "Unassigned", as in the assignee filter.
+- Lane headers show their full name on hover, for names cut short in compact mode.
+- Clicking a box for full detail (revision history, reasons) is **not** in v1 scope — a natural future extension.
 
 ## Compact mode
 
 - A "Compact mode" toggle in the timeline controls, off by default.
 - **Off**: the app behaves as described above (full-size cards with title/ID/assignee/duration, wide lanes).
-- **On**: every lane renders much narrower and every card shrinks to a small, detail-free square (no text at all) — sized so all lanes fit on screen at once on a typical window, at the cost of per-card detail. This is a density/count view: watch how many cards are in each lane and how that count flows over time, with the same playback/animation behaviour as normal mode (including the count shown in each lane header).
+- **On**: every lane renders much narrower and every card shrinks to a small, detail-free 16px square (no text at all; hover for the tooltip), 6 per row — sized so all lanes fit on screen at once on a typical window, at the cost of per-card detail. This is a density/count view: watch how many cards are in each lane and how that count flows over time, with the same playback/animation behaviour as normal mode (including the count shown in each lane header).
 
 ## Timeline controls
 

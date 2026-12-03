@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { dimensionsFor } from '../layout-constants';
 
 @Component({
@@ -69,6 +69,8 @@ import { dimensionsFor } from '../layout-constants';
     '[class.just-changed]': 'justChanged()',
     '[class.no-transition]': 'suppressTransition()',
     '[class.compact]': 'compact()',
+    '(mouseenter)': 'hoverChange.emit(true)',
+    '(mouseleave)': 'hoverChange.emit(false)',
   },
 })
 export class WorkItemBoxComponent {
@@ -81,6 +83,9 @@ export class WorkItemBoxComponent {
   readonly justChanged = input(false);
   readonly suppressTransition = input(false);
   readonly compact = input(false);
+
+  /** Pointer entered (true) or left (false) the box; the board shows the item's tooltip meanwhile. */
+  readonly hoverChange = output<boolean>();
 
   readonly dims = computed(() => dimensionsFor(this.compact()));
   readonly transform = computed(() => `translate3d(${this.x()}px, ${this.y()}px, 0)`);
