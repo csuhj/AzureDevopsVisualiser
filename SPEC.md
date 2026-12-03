@@ -11,6 +11,7 @@ No data is bundled with the app. When nothing is loaded, the page offers two way
 ### CSV export
 
 - The user drags and drops a work item history CSV export onto the UI (or clicks the drop zone to browse for one); it's parsed client-side, entirely in the browser — the file never leaves the machine and no CSV is committed to the repo.
+- An optional **Azure DevOps project link** field under the drop zone makes the cards link to their work items. Any link from the project works (a work item, a board, the project page, or just the organisation name): the organisation and project are kept and `/_workitems/edit/{id}` is appended. It's remembered in `localStorage`, and starts from the connection form's saved organisation and project. An invalid link is flagged under the field and the file loads without links.
 - This makes the app usable against any export matching the expected column headers (see `src/app/core/data/models/work-item-revision.model.ts`), not just one specific sprint pair.
 
 ### Live Azure DevOps connection
@@ -45,7 +46,8 @@ No data is bundled with the app. When nothing is loaded, the page offers two way
 
 - Each visible work item (in normal mode) is a box/card showing: ID, title (truncated), current assignee, and how long it's been sitting in its current lane, formatted as `HH:MM`, or `D days HH:MM` once the stay reaches 24 hours or more (e.g. `(14 days 03:30)`) — seconds aren't shown.
 - Boxes within a lane are ordered **oldest-first by time since entering that lane** (i.e. descending age), not by work item ID. This is stable in the sense that matters: for any two items that both remain in the same lane, their relative order never changes purely from time passing — order only shifts when an item's own state actually changes (exactly when it should move) or when compaction closes a gap after another item leaves.
-- Hovering over a box (in either mode) shows a tooltip beside it with the full title, ID, assignee, lane and time in lane. It follows the box and keeps counting during playback, and flips to the box's left near the board's right edge. Unassigned items show as "Unassigned", as in the assignee filter.
+- Hovering over a box (in either mode) shows a tooltip beside it with the full title, ID, assignee, lane and time in lane. It follows the box and keeps counting during playback, and stays in view: it flips to the box's left near the right edge of the visible board, and opens upwards near the bottom. Unassigned items show as "Unassigned", as in the assignee filter.
+- Opening a work item in Azure DevOps (a new tab), for live loads and for CSV loads given a project link: in normal mode the card's title is a link; in compact mode, double-click the square (its tooltip says so).
 - Lane headers show their full name on hover, for names cut short in compact mode.
 - Clicking a box for full detail (revision history, reasons) is **not** in v1 scope — a natural future extension.
 

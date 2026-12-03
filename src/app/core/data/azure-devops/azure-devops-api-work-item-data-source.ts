@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { WorkItemDataSource, WorkItemLoadResult } from '../work-item-data-source';
 import { AzureDevOpsClient } from './azure-devops-client';
 import { AzureDevOpsConnection, SprintIteration, WorkItemTypeScope } from './azure-devops.model';
-import { flattenIterations } from './azure-devops-revisions.util';
+import { flattenIterations, workItemUrlPrefix } from './azure-devops-revisions.util';
 import { fetchSprintRevisions } from './fetch-sprint-revisions';
 
 export interface AzureDevOpsLoadRequest {
@@ -43,11 +43,13 @@ export class AzureDevOpsApiWorkItemDataSource implements WorkItemDataSource {
     }
     const { connection, sprints, typeScope, overrunDays } = this.request;
     try {
-      return await fetchSprintRevisions(
+      const result = await fetchSprintRevisions(
         new AzureDevOpsClient(connection),
         { sprints, typeScope, overrunDays, now: new Date() },
         (message) => this.progress.set(message),
       );
+      const projectUrl = `${connection.organizationUrl}/${encodeURIComponent(connection.project.trim())}`;
+      return { ...result, workItemUrlPrefix: workItemUrlPrefix(projectUrl) };
     } finally {
       this.progress.set(null);
     }

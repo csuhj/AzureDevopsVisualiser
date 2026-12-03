@@ -21,6 +21,8 @@ interface BoardCell {
   y: number;
   lane: string;
   title: string;
+  /** The work item's Azure DevOps page, when the data source can link to it. */
+  url: string | null;
   assignedTo: string;
   durationLabel: string;
   justChanged: boolean;
@@ -65,6 +67,7 @@ interface BoardCell {
             [justChanged]="cell.justChanged"
             [suppressTransition]="isDragging()"
             [compact]="compact()"
+            [url]="cell.url"
             (hoverChange)="onBoxHover(cell.itemId, $event)"
           />
         }
@@ -81,6 +84,9 @@ interface BoardCell {
             <div class="tip-title">{{ tip.cell.title }}</div>
             <div>#{{ tip.cell.itemId }} · {{ tip.cell.assignedTo }}</div>
             <div class="tip-lane">In {{ tip.cell.lane }} for {{ tip.cell.durationLabel }}</div>
+            @if (compact() && tip.cell.url) {
+              <div class="tip-hint">Double-click to open in Azure DevOps</div>
+            }
           </div>
         }
       </div>
@@ -140,6 +146,11 @@ interface BoardCell {
       }
       .tip-lane {
         opacity: 0.75;
+      }
+      .tip-hint {
+        margin-top: 2px;
+        font-size: 11px;
+        opacity: 0.6;
       }
       .lane-band {
         position: absolute;
@@ -206,6 +217,7 @@ export class SwimlaneBoardComponent {
     const columns = this.engine.activeColumnsPerLane();
     const dims = this.dims();
     const position = this.engine.position();
+    const urlPrefix = this.history.workItemUrlPrefix();
 
     const result: BoardCell[] = [];
     for (const [laneState, cells] of layout) {
@@ -218,6 +230,7 @@ export class SwimlaneBoardComponent {
           y: cellY(cell.row, dims),
           lane: laneState,
           title: titleById.get(cell.itemId) ?? '',
+          url: urlPrefix ? urlPrefix + cell.itemId : null,
           assignedTo: toAssigneeDisplayLabel(itemSnapshot?.assignedTo ?? ''),
           durationLabel: formatDuration(position - (itemSnapshot?.sinceMs ?? position)),
           justChanged: changed.has(cell.itemId),

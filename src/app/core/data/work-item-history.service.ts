@@ -58,6 +58,8 @@ export class WorkItemHistoryService {
   });
   /** Periods to mark on the scrubber (e.g. the selected sprints); empty for sources that don't supply them. */
   readonly timeboxes = signal<Timebox[]>([]);
+  /** Null when the source can't link cards to Azure DevOps (e.g. a CSV file with no project link). */
+  readonly workItemUrlPrefix = signal<string | null>(null);
   readonly assignees = computed<string[]>(() => this.aggregation().assignees);
   readonly sprints = computed<string[]>(() => this.aggregation().sprints);
 
@@ -71,6 +73,7 @@ export class WorkItemHistoryService {
       this.timeboxes.set(result.timeboxes ?? []);
       this.boardColumns.set(result.boardColumns ?? []);
       this.boardColumnsUnavailable.set(result.boardColumnsUnavailable ?? null);
+      this.workItemUrlPrefix.set(result.workItemUrlPrefix ?? null);
       this.rawRevisions.set(result.revisions);
       this.isLoaded.set(true);
     } catch (error) {
@@ -87,6 +90,7 @@ export class WorkItemHistoryService {
     this.timeboxes.set([]);
     this.boardColumns.set([]);
     this.boardColumnsUnavailable.set(null);
+    this.workItemUrlPrefix.set(null);
     this.isLoaded.set(false);
     this.loadError.set(null);
   }

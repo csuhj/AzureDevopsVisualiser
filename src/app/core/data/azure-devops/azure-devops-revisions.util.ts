@@ -41,6 +41,18 @@ export interface BoardLayoutColumn {
 /** Most ASOF queries to run when finding which items were in the selected sprints. */
 const MAX_ASOF_QUERIES = 60;
 
+/** A bare org name becomes its dev.azure.com URL; anything else must parse as a URL. */
+function parseOrganizationInput(trimmed: string, original: string): URL {
+  if (!trimmed.includes('/') && !trimmed.includes('.')) {
+    return new URL(`https://dev.azure.com/${encodeURIComponent(trimmed)}`);
+  }
+  try {
+    return new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+  } catch {
+    throw new Error(`"${original.trim()}" isn't a valid organisation name or URL.`);
+  }
+}
+
 /**
  * Accepts an org name (`my-org`), an org URL, or any URL inside the org
  * (e.g. a pasted board link) and returns the org/collection base URL.
@@ -50,15 +62,7 @@ export function normalizeOrganizationUrl(input: string): string {
   if (!trimmed) {
     return '';
   }
-  if (!trimmed.includes('/') && !trimmed.includes('.')) {
-    return `https://dev.azure.com/${encodeURIComponent(trimmed)}`;
-  }
-  let url: URL;
-  try {
-    url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
-  } catch {
-    throw new Error(`"${input.trim()}" isn't a valid organisation name or URL.`);
-  }
+  const url = parseOrganizationInput(trimmed, input);
   if (url.hostname.toLowerCase() === 'dev.azure.com') {
     const org = url.pathname.split('/').filter(Boolean)[0];
     if (!org) {
@@ -73,6 +77,42 @@ export function normalizeOrganizationUrl(input: string): string {
   }
   // Azure DevOps Server: keep the collection path, e.g. https://tfs.example.com/tfs/DefaultCollection
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+}
+
+/**
+ * Like normalizeOrganizationUrl, but keeps the project when the input has
+ * one, so any link pasted from a project (a work item, a board, the project
+ * page) gives that project's base URL. Path segments from the first
+ * `_`-prefixed one (`_workitems`, `_boards`, …) on are dropped. Empty for
+ * empty input.
+ */
+export function projectBaseUrl(input: string): string {
+  const trimmed = input.trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    return '';
+  }
+  const url = parseOrganizationInput(trimmed, input);
+  const segments = url.pathname.split('/').filter(Boolean);
+  const routeStart = segments.findIndex((segment) => segment.startsWith('_'));
+  const beforeRoutes = routeStart === -1 ? segments : segments.slice(0, routeStart);
+  const host = url.hostname.toLowerCase();
+  if (host === 'dev.azure.com') {
+    if (beforeRoutes.length === 0) {
+      throw new Error(
+        'A dev.azure.com link needs the organisation, e.g. https://dev.azure.com/my-org',
+      );
+    }
+    return [url.origin, ...beforeRoutes.slice(0, 2)].join('/'); // org[/project]
+  }
+  if (host.endsWith('.visualstudio.com')) {
+    return [url.origin, ...beforeRoutes.slice(0, 1)].join('/'); // [project]
+  }
+  return [url.origin, ...beforeRoutes].join('/'); // collection path[/project]
+}
+
+/** What a work item's ID is appended to for its page in Azure DevOps. */
+export function workItemUrlPrefix(baseUrl: string): string {
+  return `${baseUrl.replace(/\/+$/, '')}/_workitems/edit/`;
 }
 
 /** ADO iteration dates are date-only values sent as UTC midnight; read them as local calendar dates. */

@@ -12,9 +12,12 @@ import { WorkItemDataSource, WorkItemLoadResult } from './work-item-data-source'
 @Injectable({ providedIn: 'root' })
 export class DroppedFileWorkItemDataSource implements WorkItemDataSource {
   private pendingCsvText: string | null = null;
+  private pendingUrlPrefix: string | null = null;
 
-  provideFileText(csvText: string): void {
+  /** `workItemUrlPrefix`: optional, from the project link the user gave, so cards can link to Azure DevOps. */
+  provideFileText(csvText: string, workItemUrlPrefix: string | null = null): void {
     this.pendingCsvText = csvText;
+    this.pendingUrlPrefix = workItemUrlPrefix;
   }
 
   async load(): Promise<WorkItemLoadResult> {
@@ -22,6 +25,9 @@ export class DroppedFileWorkItemDataSource implements WorkItemDataSource {
       throw new Error('No file has been provided yet.');
     }
     // No sprint dates in the export: the timeline spans the revisions themselves.
-    return { revisions: parseWorkItemRevisionsCsv(this.pendingCsvText) };
+    const revisions = parseWorkItemRevisionsCsv(this.pendingCsvText);
+    return this.pendingUrlPrefix
+      ? { revisions, workItemUrlPrefix: this.pendingUrlPrefix }
+      : { revisions };
   }
 }

@@ -9,11 +9,13 @@ import {
   flattenIterations,
   isUnderAnyPath,
   normalizeOrganizationUrl,
+  projectBaseUrl,
   replayUpdates,
   resolveBoardColumn,
   sprintWindow,
   toBoardLayout,
   toWorkItemRevisions,
+  workItemUrlPrefix,
 } from './azure-devops-revisions.util';
 
 /** "Ready" and "In Development" share Active; "For manual testing" holds Resolved stories and Fixed bugs. */
@@ -79,6 +81,48 @@ describe('normalizeOrganizationUrl', () => {
   it('rejects a dev.azure.com URL with no organisation', () => {
     expect(() => normalizeOrganizationUrl('https://dev.azure.com')).toThrowError(
       /organisation name/,
+    );
+  });
+});
+
+describe('projectBaseUrl', () => {
+  it('keeps the organisation and project from any link inside the project', () => {
+    expect(projectBaseUrl('https://dev.azure.com/my-org/My%20Project/_workitems/edit/123')).toBe(
+      'https://dev.azure.com/my-org/My%20Project',
+    );
+    expect(projectBaseUrl('https://dev.azure.com/my-org/My Project/_boards/board/t/Team')).toBe(
+      'https://dev.azure.com/my-org/My%20Project',
+    );
+    expect(projectBaseUrl('dev.azure.com/my-org/Proj/')).toBe('https://dev.azure.com/my-org/Proj');
+  });
+
+  it('accepts just the organisation, as a name or a link', () => {
+    expect(projectBaseUrl('my-org')).toBe('https://dev.azure.com/my-org');
+    expect(projectBaseUrl('https://dev.azure.com/my-org/_settings')).toBe(
+      'https://dev.azure.com/my-org',
+    );
+  });
+
+  it('handles visualstudio.com and on-premises collection links', () => {
+    expect(projectBaseUrl('https://my-org.visualstudio.com/Proj/_workitems/edit/5')).toBe(
+      'https://my-org.visualstudio.com/Proj',
+    );
+    expect(projectBaseUrl('https://tfs.example.com/tfs/DefaultCollection/Proj/_boards')).toBe(
+      'https://tfs.example.com/tfs/DefaultCollection/Proj',
+    );
+  });
+
+  it('is empty for empty input and rejects unusable links', () => {
+    expect(projectBaseUrl('  ')).toBe('');
+    expect(() => projectBaseUrl('https://dev.azure.com/')).toThrowError(/needs the organisation/);
+    expect(() => projectBaseUrl('http://[bad/x')).toThrowError(/isn't a valid/);
+  });
+});
+
+describe('workItemUrlPrefix', () => {
+  it('appends the work item edit route', () => {
+    expect(workItemUrlPrefix('https://dev.azure.com/my-org/Proj/')).toBe(
+      'https://dev.azure.com/my-org/Proj/_workitems/edit/',
     );
   });
 });

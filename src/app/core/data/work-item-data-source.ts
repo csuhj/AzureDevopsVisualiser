@@ -24,6 +24,12 @@ export interface WorkItemLoadResult {
   boardColumns?: string[];
   /** Why board columns couldn't be read, when the source tried and failed. */
   boardColumnsUnavailable?: string;
+  /**
+   * What a work item's ID is appended to for its page in Azure DevOps, e.g.
+   * `https://dev.azure.com/my-org/My%20Project/_workitems/edit/`. Cards link
+   * there when it's given.
+   */
+  workItemUrlPrefix?: string;
 }
 
 /**

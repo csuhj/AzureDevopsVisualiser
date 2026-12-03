@@ -1,4 +1,5 @@
 import { WorkItemTypeScope } from './azure-devops.model';
+import { normalizeOrganizationUrl } from './azure-devops-revisions.util';
 
 /** Non-secret connection settings, remembered across visits in localStorage. */
 export interface SavedConnectionSettings {
@@ -27,6 +28,8 @@ export function clampOverrunDays(value: unknown): number {
 }
 
 const SETTINGS_KEY = 'adoVisualiser.connection';
+/** What the user typed for linking CSV cards to Azure DevOps (a project link), kept as typed. */
+const CSV_LINK_KEY = 'adoVisualiser.csvProjectLink';
 /** The PAT lives in sessionStorage only: it's dropped when the tab closes. */
 const PAT_KEY = 'adoVisualiser.pat';
 
@@ -61,6 +64,39 @@ export function saveConnectionSettings(settings: SavedConnectionSettings): void 
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
     // Storage unavailable (e.g. blocked by browser policy): settings just won't persist.
+  }
+}
+
+/**
+ * The CSV project link as last typed, even if cleared. Before it has ever
+ * been set, it starts from the connection form's organisation and project,
+ * since a CSV export usually comes from the same project.
+ */
+export function loadCsvProjectLink(): string {
+  try {
+    const saved = localStorage.getItem(CSV_LINK_KEY);
+    if (saved !== null) {
+      return saved;
+    }
+  } catch {
+    return '';
+  }
+  const { organization, project } = loadConnectionSettings();
+  if (!organization.trim() || !project.trim()) {
+    return '';
+  }
+  try {
+    return `${normalizeOrganizationUrl(organization)}/${encodeURIComponent(project.trim())}`;
+  } catch {
+    return '';
+  }
+}
+
+export function saveCsvProjectLink(link: string): void {
+  try {
+    localStorage.setItem(CSV_LINK_KEY, link);
+  } catch {
+    // Storage unavailable: it just won't persist.
   }
 }
 

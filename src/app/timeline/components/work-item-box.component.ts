@@ -6,7 +6,13 @@ import { dimensionsFor } from '../layout-constants';
   standalone: true,
   template: `
     @if (!compact()) {
-      <div class="title">{{ title() }}</div>
+      <div class="title">
+        @if (url(); as href) {
+          <a [href]="href" target="_blank" rel="noopener noreferrer">{{ title() }}</a>
+        } @else {
+          {{ title() }}
+        }
+      </div>
       <div class="meta">#{{ workItemId() }} · {{ assignedTo() }}</div>
       <div class="duration">({{ durationLabel() }})</div>
     }
@@ -41,11 +47,22 @@ import { dimensionsFor } from '../layout-constants';
       :host.compact.just-changed {
         box-shadow: 0 0 0 1px #6fb1ff;
       }
+      :host.compact.linked {
+        cursor: pointer;
+      }
       .title {
         font-weight: 600;
         white-space: nowrap;
         text-overflow: ellipsis;
         overflow: hidden;
+      }
+      .title a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .title a:hover,
+      .title a:focus-visible {
+        text-decoration: underline;
       }
       .meta {
         opacity: 0.75;
@@ -71,6 +88,8 @@ import { dimensionsFor } from '../layout-constants';
     '[class.compact]': 'compact()',
     '(mouseenter)': 'hoverChange.emit(true)',
     '(mouseleave)': 'hoverChange.emit(false)',
+    '[class.linked]': '!!url()',
+    '(dblclick)': 'onDoubleClick()',
   },
 })
 export class WorkItemBoxComponent {
@@ -83,10 +102,23 @@ export class WorkItemBoxComponent {
   readonly justChanged = input(false);
   readonly suppressTransition = input(false);
   readonly compact = input(false);
+  /**
+   * The work item's Azure DevOps page, if known. Normal cards link it from
+   * the title; compact squares (too small for a link) open it on double-click.
+   */
+  readonly url = input<string | null>(null);
 
   /** Pointer entered (true) or left (false) the box; the board shows the item's tooltip meanwhile. */
   readonly hoverChange = output<boolean>();
 
   readonly dims = computed(() => dimensionsFor(this.compact()));
   readonly transform = computed(() => `translate3d(${this.x()}px, ${this.y()}px, 0)`);
+
+  onDoubleClick(): void {
+    const href = this.url();
+    // Normal cards have the title link instead; opening here too would give two tabs.
+    if (this.compact() && href) {
+      window.open(href, '_blank', 'noopener,noreferrer');
+    }
+  }
 }
