@@ -516,6 +516,57 @@ describe('clipToWindow', () => {
   it('starts an item created inside the window at its creation', () => {
     const result = clipToWindow([snapshot(0, new Date(2026, 6, 9), 'New')], window);
     expect(result.map((s) => s.timestamp)).toEqual([new Date(2026, 6, 9)]);
+    expect(Object.keys(result[0])).not.toContain('stateSince');
+  });
+
+  it('keeps when the carried-in item really entered its state and its board lane', () => {
+    const [carried, inside] = clipToWindow(
+      [
+        snapshot(0, new Date(2026, 4, 1), 'New'),
+        { ...snapshot(1, new Date(2026, 5, 1), 'Active'), boardColumn: 'Ready' },
+        // Same state, new column: the board lane changes, the state doesn't.
+        { ...snapshot(2, new Date(2026, 5, 20), 'Active'), boardColumn: 'In Development' },
+        // Reassigned and moved into the sprint: neither changes the lane.
+        {
+          ...snapshot(3, new Date(2026, 6, 2), 'Active'),
+          boardColumn: 'In Development',
+          assignedTo: 'Alice Smith',
+          iterationPath: 'Proj\\Sprint 2',
+        },
+        { ...snapshot(4, new Date(2026, 6, 8), 'Resolved'), boardColumn: 'For manual testing' },
+      ],
+      window,
+    );
+    expect(carried.timestamp).toEqual(window.start);
+    expect(carried.assignedTo).toBe('Alice Smith');
+    expect(carried.stateSince).toEqual(new Date(2026, 5, 1));
+    expect(carried.boardColumnSince).toEqual(new Date(2026, 5, 20));
+    // Moves inside the window are already at their real time.
+    expect(Object.keys(inside)).not.toContain('stateSince');
+    expect(Object.keys(inside)).not.toContain('boardColumnSince');
+  });
+
+  it('counts a lane with no board column by its state', () => {
+    const [carried] = clipToWindow(
+      [
+        { ...snapshot(0, new Date(2026, 5, 1), 'Active'), boardColumn: 'Ready' },
+        snapshot(1, new Date(2026, 5, 10), 'Removed'),
+        snapshot(2, new Date(2026, 5, 15), 'Removed'),
+      ],
+      window,
+    );
+    expect(carried.stateSince).toEqual(new Date(2026, 5, 10));
+    expect(carried.boardColumnSince).toEqual(new Date(2026, 5, 10));
+  });
+
+  it('adds nothing when the item entered its lane exactly as the window opens', () => {
+    const [carried] = clipToWindow(
+      [snapshot(0, new Date(2026, 5, 1), 'New'), snapshot(1, window.start, 'Active')],
+      window,
+    );
+    expect(carried.state).toBe('Active');
+    expect(Object.keys(carried)).not.toContain('stateSince');
+    expect(Object.keys(carried)).not.toContain('boardColumnSince');
   });
 });
 
@@ -543,5 +594,19 @@ describe('toWorkItemRevisions', () => {
     ]);
     expect(withColumn.boardColumn).toBe('Ready');
     expect(Object.keys(without)).not.toContain('boardColumn');
+  });
+
+  it('carries when the item entered its lane through only when known', () => {
+    const t = new Date(2026, 6, 6);
+    const stateSince = new Date(2026, 5, 1);
+    const boardColumnSince = new Date(2026, 5, 20);
+    const [carried, plain] = toWorkItemRevisions([
+      { ...snapshot(0, t, 'Active'), stateSince, boardColumnSince },
+      { ...snapshot(1, t, 'Resolved') },
+    ]);
+    expect(carried.stateSince).toEqual(stateSince);
+    expect(carried.boardColumnSince).toEqual(boardColumnSince);
+    expect(Object.keys(plain)).not.toContain('stateSince');
+    expect(Object.keys(plain)).not.toContain('boardColumnSince');
   });
 });

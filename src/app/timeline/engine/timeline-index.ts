@@ -8,12 +8,12 @@ export interface IndexedEvent extends StateChangeEvent {
 }
 
 export interface TimelineIndex {
-  /** All scoped transitions (incl. seed events) across every item, globally sorted by time. */
+  /** All lane transitions (including each item's arrival) across every item, globally sorted by time. */
   allEvents: IndexedEvent[];
   /** Deduped, sorted timestamps of allEvents — the tick schedule for event-stepped playback. */
   eventTimestamps: number[];
   perItemEvents: Map<number, IndexedEvent[]>;
-  /** Full, unscoped revision history per item — used to resolve "assignee at time T". */
+  /** Full revision history per item — used to resolve "assignee at time T". */
   perItemRevisions: Map<number, WorkItemRevision[]>;
   itemIds: number[];
 }
@@ -80,7 +80,10 @@ export interface ItemSnapshot {
   assignedTo: string;
   /** Last segment of the item's iteration path at time t, e.g. "Sprint 1". */
   sprint: string;
-  /** Epoch ms of the transition that put the item in its current state. */
+  /**
+   * Epoch ms the item entered its current lane: the transition's time, or
+   * earlier when the item was already in the lane before the data's window.
+   */
   sinceMs: number;
 }
 
@@ -106,7 +109,7 @@ export function computeStateAtTime(idx: TimelineIndex, t: number): Map<number, I
       state: latestEvent.toState,
       assignedTo: latestRevision ? latestRevision.assignedTo : latestEvent.assignedTo,
       sprint: latestRevision ? lastPathSegment(latestRevision.iterationPath) : '',
-      sinceMs: latestEvent.timestamp.getTime(),
+      sinceMs: (latestEvent.enteredAt ?? latestEvent.timestamp).getTime(),
     });
   }
   return result;

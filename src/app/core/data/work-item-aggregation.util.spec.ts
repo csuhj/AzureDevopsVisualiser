@@ -114,6 +114,34 @@ describe('aggregateWorkItems', () => {
       expect(item1.timelineEvents.map((e) => e.toState)).toEqual(['Active', 'Fixed']);
     });
   });
+
+  describe('for an item already in its lane when the data starts', () => {
+    // Carried in at the window start: Active since 1 June, in its column since 20 June.
+    const revisions = (): WorkItemRevision[] => [
+      rev({
+        workItemId: 1,
+        timestamp: '2026-07-06T09:00:00',
+        state: 'Active',
+        boardColumn: 'In Development',
+        stateSince: new Date('2026-06-01T09:00:00'),
+        boardColumnSince: new Date('2026-06-20T09:00:00'),
+      }),
+      rev({ workItemId: 1, timestamp: '2026-07-08T09:00:00', state: 'Resolved', boardColumn: 'For manual testing' }),
+    ];
+
+    it('dates its arrival in a state lane from when it entered the state', () => {
+      const [item] = aggregateWorkItems(revisions()).workItems;
+      expect(item.timelineEvents[0].timestamp).toEqual(new Date('2026-07-06T09:00:00'));
+      expect(item.timelineEvents[0].enteredAt).toEqual(new Date('2026-06-01T09:00:00'));
+      expect(Object.keys(item.timelineEvents[1])).not.toContain('enteredAt');
+    });
+
+    it('dates its arrival in a board column from when it entered the column', () => {
+      const boardColumns = ['Ready', 'In Development', 'For manual testing'];
+      const [item] = aggregateWorkItems(revisions(), { boardColumns }).workItems;
+      expect(item.timelineEvents[0].enteredAt).toEqual(new Date('2026-06-20T09:00:00'));
+    });
+  });
 });
 
 describe('deriveLanes', () => {

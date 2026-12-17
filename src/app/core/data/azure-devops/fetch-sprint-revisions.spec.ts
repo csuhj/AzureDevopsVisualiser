@@ -214,6 +214,72 @@ describe('fetchSprintRevisions', () => {
     ]);
   });
 
+  it('keeps when items already in a lane at the sprint start really entered it', async () => {
+    const board: Board = {
+      name: 'Stories',
+      fields: { columnField: { referenceName: 'WEF_ABC_Kanban.Column' } },
+      columns: [
+        { name: 'Ready', stateMappings: { Bug: 'Active' } },
+        { name: 'In Development', stateMappings: { Bug: 'Active' } },
+      ],
+    };
+    const june = (day: number) => new Date(2026, 5, day, 9).toISOString();
+    const created = (id: number, iterationPath: string) =>
+      update(1, june(1), {
+        'System.WorkItemType': 'Bug',
+        'System.State': 'Active',
+        'System.IterationPath': iterationPath,
+        'WEF_ABC_Kanban.Column': 'Ready',
+        'System.Title': `Item ${id}`,
+      });
+    const reader = new FakeReader(
+      () => [1, 2, 3],
+      {
+        // In the sprint all along; moved to In Development on 20 June.
+        1: [
+          created(1, 'Proj\\Sprint 1'),
+          update(2, june(20), { 'WEF_ABC_Kanban.Column': 'In Development' }),
+        ],
+        // In another sprint, then moved into this one on 8 July without changing column.
+        2: [
+          created(2, 'Proj\\Sprint 0'),
+          update(2, at(8), { 'System.IterationPath': 'Proj\\Sprint 1' }),
+        ],
+        // Changed column on 7 July while in another sprint, then moved into this one.
+        3: [
+          created(3, 'Proj\\Sprint 0'),
+          update(2, at(7), { 'WEF_ABC_Kanban.Column': 'In Development' }),
+          update(3, at(8), { 'System.IterationPath': 'Proj\\Sprint 1' }),
+        ],
+      },
+      board,
+    );
+
+    const { revisions } = await fetchSprintRevisions(reader, {
+      sprints: [SPRINT],
+      typeScope: 'all',
+      overrunDays: 0,
+      now: NOW,
+    });
+
+    expect(
+      revisions.map((r) => [
+        r.workItemId,
+        r.timestamp,
+        r.boardColumn,
+        r.stateSince ?? null,
+        r.boardColumnSince ?? null,
+      ]),
+    ).toEqual([
+      [1, SPRINT.start, 'In Development', new Date(june(1)), new Date(june(20))],
+      [2, SPRINT.start, 'Ready', new Date(june(1)), new Date(june(1))],
+      [2, new Date(at(8)), 'Ready', null, null],
+      [3, SPRINT.start, 'Ready', new Date(june(1)), new Date(june(1))],
+      [3, new Date(at(7)), 'In Development', null, null],
+      [3, new Date(at(8)), 'In Development', null, null],
+    ]);
+  });
+
   it("still loads, with states, when the board can't be read", async () => {
     const reader = new FakeReader(() => [1], {
       1: [update(1, at(7), { 'System.State': 'New', 'System.IterationPath': 'Proj\\Sprint 1' })],

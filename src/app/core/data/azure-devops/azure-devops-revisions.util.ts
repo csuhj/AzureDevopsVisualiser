@@ -412,11 +412,19 @@ export function replayUpdates(
   return snapshots;
 }
 
+/** The lane a snapshot is in when lanes show board columns (matching the aggregation's choice). */
+function boardLane(snapshot: RevisionSnapshot): string {
+  return snapshot.boardColumn || snapshot.state;
+}
+
 /**
  * Keeps an item's snapshots inside the window. Its last snapshot before the
  * window opens is carried in at the window start, so items already on the
  * board when the sprint begins appear in their lane from the first frame,
- * without stretching the timeline back to when they were created.
+ * without stretching the timeline back to when they were created. The carried
+ * snapshot keeps when the item really entered its state and its board lane
+ * (`stateSince`, `boardColumnSince`), so time in lane isn't cut short at the
+ * window start.
  */
 export function clipToWindow(
   snapshots: readonly RevisionSnapshot[],
@@ -425,16 +433,34 @@ export function clipToWindow(
   const startMs = window.start.getTime();
   const endMs = window.end.getTime();
   let before: RevisionSnapshot | undefined;
+  let stateSince: Date | undefined;
+  let boardColumnSince: Date | undefined;
   const inside: RevisionSnapshot[] = [];
   for (const snapshot of snapshots) {
     const t = snapshot.timestamp.getTime();
     if (t <= startMs) {
+      if (!before || before.state !== snapshot.state) {
+        stateSince = snapshot.timestamp;
+      }
+      if (!before || boardLane(before) !== boardLane(snapshot)) {
+        boardColumnSince = snapshot.timestamp;
+      }
       before = snapshot;
     } else if (t <= endMs) {
       inside.push(snapshot);
     }
   }
-  return before ? [{ ...before, timestamp: new Date(startMs) }, ...inside] : inside;
+  if (!before) {
+    return inside;
+  }
+  const carried: RevisionSnapshot = { ...before, timestamp: new Date(startMs) };
+  if (stateSince && stateSince.getTime() < startMs) {
+    carried.stateSince = stateSince;
+  }
+  if (boardColumnSince && boardColumnSince.getTime() < startMs) {
+    carried.boardColumnSince = boardColumnSince;
+  }
+  return [carried, ...inside];
 }
 
 /** Orders by item then update sequence and assigns `sourceRowIndex`, matching the CSV loader's output. */
@@ -450,6 +476,8 @@ export function toWorkItemRevisions(snapshots: readonly RevisionSnapshot[]): Wor
       reason: s.reason,
       assignedTo: s.assignedTo,
       ...(s.boardColumn ? { boardColumn: s.boardColumn } : {}),
+      ...(s.stateSince ? { stateSince: s.stateSince } : {}),
+      ...(s.boardColumnSince ? { boardColumnSince: s.boardColumnSince } : {}),
       sourceRowIndex: index,
     }));
 }

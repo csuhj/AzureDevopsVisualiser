@@ -65,7 +65,8 @@ function computeTimelineRange(revisions: WorkItemRevision[]): { start: Date; end
 /**
  * Builds one item's deduped lane transitions from its full sorted revision
  * history. Events' `fromState`/`toState` hold lane names: states, or board
- * columns when `useBoardColumns` is set.
+ * columns when `useBoardColumns` is set. An event carries `enteredAt` when its
+ * revision knows the item entered that lane earlier than its timestamp.
  */
 function buildTimelineEvents(
   sorted: WorkItemRevision[],
@@ -79,11 +80,13 @@ function buildTimelineEvents(
     if (lane === currentLane) {
       continue; // no lane movement (reassignment/reason/title-only edit)
     }
+    const enteredAt = useBoardColumns ? revision.boardColumnSince : revision.stateSince;
     events.push({
       workItemId: revision.workItemId,
       timestamp: revision.timestamp,
       fromState: currentLane,
       toState: lane,
+      ...(enteredAt ? { enteredAt } : {}),
       reason: revision.reason,
       assignedTo: revision.assignedTo,
     });

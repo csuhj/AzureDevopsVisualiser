@@ -77,6 +77,18 @@ describe('computeStateAtTime', () => {
     expect(after.get(2)?.sprint).toBe('Sprint 2');
     expect(after.get(2)?.state).toBe('Closed'); // unchanged from the prior transition
   });
+
+  it('times the lane from the transition into it', () => {
+    const snapshot = computeStateAtTime(idx, t('2026-07-13T00:00:00').getTime());
+    expect(snapshot.get(1)?.sinceMs).toBe(t('2026-07-10T00:00:00').getTime());
+  });
+
+  it('times the lane from when the item really entered it, for one already there when the data starts', () => {
+    const item = makeWorkItem(3);
+    item.timelineEvents[0] = { ...item.timelineEvents[0], enteredAt: t('2026-06-01T00:00:00') };
+    const snapshot = computeStateAtTime(buildTimelineIndex([item]), t('2026-07-09T00:00:00').getTime());
+    expect(snapshot.get(3)?.sinceMs).toBe(t('2026-06-01T00:00:00').getTime());
+  });
 });
 
 describe('computeDelta', () => {

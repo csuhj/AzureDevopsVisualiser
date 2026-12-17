@@ -42,5 +42,14 @@ export interface WorkItemRevision {
    * state when board columns are shown.
    */
   boardColumn?: string;
+  /**
+   * When the item actually entered this revision's state, if that was before
+   * `timestamp`. The Azure DevOps loader sets it on the revision it carries in
+   * at the window start, so time in lane counts from the real move rather than
+   * from the window start.
+   */
+  stateSince?: Date;
+  /** The same for the board lane: its board column, or its state where it has none. */
+  boardColumnSince?: Date;
   sourceRowIndex: number;
 }
